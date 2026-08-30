@@ -14,6 +14,38 @@
     ]
   },
   {
+    "name": "attention_scores",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 5808,
+    "ops": [
+      "BATCH_MATMUL",
+      "CONV_2D",
+      "RESHAPE"
+    ]
+  },
+  {
+    "name": "attention_scores_large",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 5832,
+    "ops": [
+      "BATCH_MATMUL",
+      "CONV_2D",
+      "RESHAPE"
+    ]
+  },
+  {
     "name": "avg_pool",
     "input_shape": [
       1,
@@ -40,6 +72,24 @@
     "ops": [
       "BATCH_MATMUL",
       "RESHAPE"
+    ]
+  },
+  {
+    "name": "block_attention",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 12872,
+    "ops": [
+      "ADD",
+      "BATCH_MATMUL",
+      "CONV_2D",
+      "RESHAPE",
+      "SOFTMAX"
     ]
   },
   {
@@ -326,6 +376,21 @@
     ]
   },
   {
+    "name": "log_bare",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 1128,
+    "ops": [
+      "ADD",
+      "LOG"
+    ]
+  },
+  {
     "name": "logistic",
     "input_shape": [
       1,
@@ -529,6 +594,21 @@
     ]
   },
   {
+    "name": "rsqrt_bare",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 1128,
+    "ops": [
+      "ADD",
+      "RSQRT"
+    ]
+  },
+  {
     "name": "softmax_last_axis",
     "input_shape": [
       1,
@@ -540,6 +620,21 @@
     "bytes": 840,
     "ops": [
       "SOFTMAX"
+    ]
+  },
+  {
+    "name": "softmax_time_axis",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 1264,
+    "ops": [
+      "SOFTMAX",
+      "TRANSPOSE"
     ]
   },
   {
@@ -584,6 +679,23 @@
     "bytes": 1600,
     "ops": [
       "ABS",
+      "ADD",
+      "DEQUANTIZE",
+      "QUANTIZE",
+      "SQRT"
+    ]
+  },
+  {
+    "name": "sqrt_bare",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 1424,
+    "ops": [
       "ADD",
       "DEQUANTIZE",
       "QUANTIZE",

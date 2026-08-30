@@ -2,15 +2,18 @@
 
 Compiler: Edge TPU Compiler version 16.0.384591198
 
-Fully mapped: 33. Partially mapped, so the tail of the model falls to CPU: 3. Nothing mapped: 6. Compiler refused the model: 3.
+Fully mapped: 38. Partially mapped, so the tail of the model falls to CPU: 4. Nothing mapped: 6. Compiler could not read the model, so the operation is untested: 4.
 
 ## Fully mapped
 
 | probe | detail |
 |---|---|
 | `add` | on-chip 0.00B, 1 subgraph(s) |
+| `attention_scores` | on-chip 5.00KiB, 1 subgraph(s) |
+| `attention_scores_large` | on-chip 5.00KiB, 1 subgraph(s) |
 | `avg_pool` | on-chip 0.00B, 1 subgraph(s) |
 | `batch_matmul` | on-chip 0.00B, 1 subgraph(s) |
+| `block_attention` | on-chip 7.50KiB, 1 subgraph(s) |
 | `block_causal_separable` | on-chip 3.50KiB, 1 subgraph(s) |
 | `block_mel_magnitude` | on-chip 1.50KiB, 1 subgraph(s) |
 | `block_stft` | on-chip 16.50KiB, 1 subgraph(s) |
@@ -33,7 +36,9 @@ Fully mapped: 33. Partially mapped, so the tail of the model falls to CPU: 3. No
 | `relu` | on-chip 0.00B, 1 subgraph(s) |
 | `relu6` | on-chip 0.00B, 1 subgraph(s) |
 | `reshape` | on-chip 0.00B, 1 subgraph(s) |
+| `rsqrt_bare` | on-chip 0.00B, 1 subgraph(s) |
 | `softmax_last_axis` | on-chip 0.00B, 1 subgraph(s) |
+| `softmax_time_axis` | on-chip 38.00KiB, 1 subgraph(s) |
 | `space_to_depth` | on-chip 16.50KiB, 1 subgraph(s) |
 | `split` | on-chip 0.00B, 1 subgraph(s) |
 | `strided_slice` | on-chip 0.00B, 1 subgraph(s) |
@@ -46,25 +51,27 @@ Fully mapped: 33. Partially mapped, so the tail of the model falls to CPU: 3. No
 
 | probe | detail |
 |---|---|
-| `prelu` | `QUANTIZE` Operation is otherwise supported, but not mapped due to some unspecified limitation; `DEQUANTIZE` Operation is working on an unsupported data type; `NEG` Operation is working on an unsupported data type |
+| `prelu` | `DEQUANTIZE` Operation is working on an unsupported data type; `QUANTIZE` Operation is otherwise supported, but not mapped due to some unspecified limitation; `NEG` Operation is working on an unsupported data type |
 | `rsqrt` | `ABS` Operation version not supported |
 | `sqrt` | `DEQUANTIZE` Operation is working on an unsupported data type; `QUANTIZE` Operation is otherwise supported, but not mapped due to some unspecified limitation; `ABS` Operation version not supported; `SQRT` Operation is working on an unsupported data type |
+| `sqrt_bare` | `DEQUANTIZE` Operation is working on an unsupported data type; `SQRT` Operation is working on an unsupported data type; `QUANTIZE` Operation is otherwise supported, but not mapped due to some unspecified limitation |
 
 ## Nothing mapped
 
 | probe | detail |
 |---|---|
-| `elu` | `ELU` Operation is working on an unsupported data type; `QUANTIZE` Operation is otherwise supported, but not mapped due to some unspecified limitation; `DEQUANTIZE` Operation is working on an unsupported data type |
+| `elu` | `QUANTIZE` Operation is otherwise supported, but not mapped due to some unspecified limitation; `ELU` Operation is working on an unsupported data type; `DEQUANTIZE` Operation is working on an unsupported data type |
 | `gather` | `GATHER` Operation not supported |
 | `hard_swish` | `HARD_SWISH` Operation not supported |
 | `leaky_relu` | `LEAKY_RELU` Operation not supported |
 | `resize_bilinear` | `RESIZE_BILINEAR` Operation is otherwise supported, but not mapped due to some unspecified limitation |
 | `resize_nearest` | `RESIZE_NEAREST_NEIGHBOR` Operation is otherwise supported, but not mapped due to some unspecified limitation |
 
-## Compiler refused the model
+## Compiler could not read the model, so the operation is untested
 
 | probe | detail |
 |---|---|
-| `exp` | no operator table in compiler output |
-| `gelu` | no operator table in compiler output |
-| `log` | no operator table in compiler output |
+| `exp` | ERROR: Didn't find op for builtin opcode 'EXP' version '2'. An older version of this builtin might be supported. Are you using an old TFLite binary with a newer model? |
+| `gelu` | ERROR: Op builtin_code out of range: 150. Are you using old TFLite binary with newer model? |
+| `log` | ERROR: Didn't find op for builtin opcode 'LOG' version '2'. An older version of this builtin might be supported. Are you using an old TFLite binary with a newer model? |
+| `log_bare` | ERROR: Didn't find op for builtin opcode 'LOG' version '2'. An older version of this builtin might be supported. Are you using an old TFLite binary with a newer model? |

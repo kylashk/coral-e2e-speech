@@ -31,8 +31,8 @@ def all_probes() -> dict[str, tuple]:
     return dict(_REGISTRY)
 
 
-def _const(*shape) -> tf.Tensor:
-    rng = np.random.default_rng(0)
+def _const(*shape, seed: int = 0) -> tf.Tensor:
+    rng = np.random.default_rng(seed)
     return tf.constant(rng.standard_normal(shape).astype(np.float32) * 0.1)
 
 
@@ -290,3 +290,56 @@ def _(x):
     real, imag = tf.split(x, 2, axis=-1)
     power = real * real + imag * imag
     return tf.nn.conv2d(power, _const(1, 1, 16, 40), strides=1, padding="SAME")
+
+
+# Follow-up probes added after compiler 16.0 mapped BATCH_MATMUL, which ADR 0001
+# had assumed impossible. The original probe multiplied one tensor by itself, so
+# it did not prove that attention over two distinct activations works.
+
+def _project(x, seed: int, time: int = 64, channels: int = 32):
+    y = tf.nn.conv2d(x, _const(1, 1, channels, channels, seed=seed), strides=1, padding="SAME")
+    return tf.reshape(y, (1, time, channels))
+
+
+@probe("attention_scores")
+def _(x):
+    return tf.matmul(_project(x, 1), _project(x, 2), transpose_b=True)
+
+
+@probe("attention_scores_large")
+def _(x):
+    q = tf.reshape(_project(x, 1), (1, 128, 16))
+    k = tf.reshape(_project(x, 2), (1, 128, 16))
+    return tf.matmul(q, k, transpose_b=True)
+
+
+@probe("softmax_time_axis")
+def _(x):
+    return tf.nn.softmax(x, axis=2)
+
+
+@probe("block_attention")
+def _(x):
+    """Single-head self-attention with a causal mask, the whole disputed block."""
+    scores = tf.matmul(_project(x, 1), _project(x, 2), transpose_b=True)
+    mask = np.triu(np.full((1, 64, 64), -128.0, dtype=np.float32), k=1)
+    weights = tf.nn.softmax(scores + tf.constant(mask), axis=-1)
+    return tf.matmul(weights, _project(x, 3))
+
+
+# The transcendental probes added tf.abs for numerical safety, and ABS turned out
+# to be the operation that failed. These drop it by shifting the input positive.
+
+@probe("sqrt_bare")
+def _(x):
+    return tf.sqrt(x + 2.0)
+
+
+@probe("rsqrt_bare")
+def _(x):
+    return tf.math.rsqrt(x + 2.0)
+
+
+@probe("log_bare")
+def _(x):
+    return tf.math.log(x + 2.0)
