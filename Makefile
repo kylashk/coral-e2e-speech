@@ -20,3 +20,6 @@ compile: probes
 
 report:
 	$(PY) tools/parse_probe_reports.py
+
+verify-devices:
+	$(PY) tools/verify_devices.py
