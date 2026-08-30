@@ -1,7 +1,13 @@
 # ADR 0001: Convolution-only architecture
 
-Status: accepted
+Status: superseded by ADR 0004
 Date: 2026-08-30
+
+> The central claim below is false. Compiler 16.0 maps `BATCH_MATMUL`, and a
+> full causally masked attention block compiles to a single Edge TPU subgraph.
+> The conclusion happens to survive, but the reasoning does not. See ADR 0004.
+> This document is kept because the "Unverified" section at the bottom is what
+> caught the error, and that is worth preserving.
 
 ## Context
 
