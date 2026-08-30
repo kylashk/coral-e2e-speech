@@ -165,7 +165,8 @@ def _(x):
 
 @probe("prelu")
 def _(x):
-    return tf.keras.layers.PReLU(shared_axes=[1, 2])(x)
+    alpha = tf.constant(np.full((1, 1, 1, SHAPE[-1]), 0.1, dtype=np.float32))
+    return tf.nn.relu(x) - alpha * tf.nn.relu(-x)
 
 
 @probe("elu")
@@ -185,7 +186,9 @@ def _(x):
 
 @probe("layer_norm")
 def _(x):
-    return tf.keras.layers.LayerNormalization(axis=-1)(x)
+    mean = tf.reduce_mean(x, axis=-1, keepdims=True)
+    variance = tf.reduce_mean(tf.square(x - mean), axis=-1, keepdims=True)
+    return (x - mean) * tf.math.rsqrt(variance + 1e-5) * _const(1, 1, 1, SHAPE[-1])
 
 
 @probe("sqrt")

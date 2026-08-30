@@ -284,8 +284,16 @@
       64,
       32
     ],
-    "status": "quantize_failed",
-    "error": "in user code:"
+    "status": "built",
+    "bytes": 2432,
+    "ops": [
+      "ADD",
+      "MEAN",
+      "MUL",
+      "RSQRT",
+      "SQUARED_DIFFERENCE",
+      "SUB"
+    ]
   },
   {
     "name": "leaky_relu",
@@ -423,8 +431,16 @@
       64,
       32
     ],
-    "status": "quantize_failed",
-    "error": "in user code:"
+    "status": "built",
+    "bytes": 1976,
+    "ops": [
+      "DEQUANTIZE",
+      "MUL",
+      "NEG",
+      "QUANTIZE",
+      "RELU",
+      "SUB"
+    ]
   },
   {
     "name": "relu",

@@ -50,7 +50,8 @@ def main() -> None:
         try:
             model = convert(fn, shape)
         except Exception as err:
-            entry.update(status="quantize_failed", error=str(err).strip().split("\n")[0])
+            lines = [line.strip() for line in str(err).splitlines() if line.strip()]
+            entry.update(status="quantize_failed", error=" | ".join(lines[-2:])[:400])
             print(f"  {name:<28} QUANTIZE FAILED")
         else:
             path = OUT_DIR / f"{name}.tflite"
