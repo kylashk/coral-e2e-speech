@@ -13,11 +13,12 @@ from coral_speech.compiler_report import parse
 
 REPORTS = pathlib.Path("build/probe_reports")
 OUT = pathlib.Path("results/op_support.md")
-VERDICT_ORDER = {"full": 0, "partial": 1, "none": 2, "error": 3}
+VERDICT_ORDER = {"full": 0, "partial": 1, "none": 2, "unparseable": 3, "error": 4}
 HEADINGS = {
     "full": "Fully mapped",
     "partial": "Partially mapped, so the tail of the model falls to CPU",
     "none": "Nothing mapped",
+    "unparseable": "Compiler could not read the model, so the operation is untested",
     "error": "Compiler refused the model",
 }
 
@@ -46,7 +47,7 @@ def main() -> None:
             for r in group:
                 if r.verdict == "full":
                     detail = f"on-chip {r.on_chip}, {r.subgraphs} subgraph(s)"
-                elif r.verdict == "error":
+                elif r.verdict in ("error", "unparseable"):
                     detail = r.error
                 else:
                     detail = "; ".join(f"`{op}` {status}" for op, _, status in r.unmapped)

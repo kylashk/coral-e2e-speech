@@ -70,3 +70,19 @@ def test_compilation_failure_is_an_error_not_a_verdict():
 
 def test_missing_table_is_an_error():
     assert parse("x", "Edge TPU Compiler version 16.0\n").verdict == "error"
+
+
+UNPARSEABLE = """Edge TPU Compiler version 16.0.384591198
+ERROR: Didn't find op for builtin opcode 'EXP' version '2'. An older version of this builtin might be supported. Are you using an old TFLite binary with a newer model?
+
+ERROR: Registration failed.
+
+Invalid model: build/probes/exp.tflite
+Model could not be parsed
+"""
+
+
+def test_version_skew_is_not_an_unsupported_operation():
+    report = parse("exp", UNPARSEABLE)
+    assert report.verdict == "unparseable"
+    assert "version '2'" in report.error

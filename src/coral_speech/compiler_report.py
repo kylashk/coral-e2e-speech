@@ -34,6 +34,13 @@ class Report:
 
 def parse(name: str, stdout: str) -> Report:
     """Turns one compiler invocation's stdout into a Report."""
+    if "Model could not be parsed" in stdout:
+        reason = next(
+            (line.strip() for line in stdout.splitlines() if line.startswith("ERROR:")),
+            "model could not be parsed",
+        )
+        return Report(name, "unparseable", [], error=reason)
+
     if "Compilation failed" in stdout or "Internal compiler error" in stdout:
         reason = next(
             (line.strip() for line in stdout.splitlines() if "failed" in line.lower()),
