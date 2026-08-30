@@ -1,0 +1,647 @@
+[
+  {
+    "name": "add",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 3008,
+    "ops": [
+      "ADD"
+    ]
+  },
+  {
+    "name": "avg_pool",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 872,
+    "ops": [
+      "AVERAGE_POOL_2D"
+    ]
+  },
+  {
+    "name": "batch_matmul",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 1136,
+    "ops": [
+      "BATCH_MATMUL",
+      "RESHAPE"
+    ]
+  },
+  {
+    "name": "block_causal_separable",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 4912,
+    "ops": [
+      "ADD",
+      "CONV_2D",
+      "DEPTHWISE_CONV_2D",
+      "PAD"
+    ]
+  },
+  {
+    "name": "block_mel_magnitude",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 3776,
+    "ops": [
+      "ADD",
+      "CONV_2D",
+      "MUL",
+      "SPLIT"
+    ]
+  },
+  {
+    "name": "block_stft",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 7264,
+    "ops": [
+      "CONV_2D",
+      "RESHAPE"
+    ]
+  },
+  {
+    "name": "concat",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 848,
+    "ops": [
+      "CONCATENATION"
+    ]
+  },
+  {
+    "name": "conv2d",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 7096,
+    "ops": [
+      "CONV_2D"
+    ]
+  },
+  {
+    "name": "conv2d_dilated",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 5056,
+    "ops": [
+      "CONV_2D"
+    ]
+  },
+  {
+    "name": "conv2d_strided",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 7096,
+    "ops": [
+      "CONV_2D"
+    ]
+  },
+  {
+    "name": "depthwise_conv2d",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 2192,
+    "ops": [
+      "DEPTHWISE_CONV_2D"
+    ]
+  },
+  {
+    "name": "depthwise_conv2d_dilated",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 2208,
+    "ops": [
+      "DEPTHWISE_CONV_2D"
+    ]
+  },
+  {
+    "name": "div",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 3016,
+    "ops": [
+      "MUL"
+    ]
+  },
+  {
+    "name": "elu",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 1136,
+    "ops": [
+      "DEQUANTIZE",
+      "ELU",
+      "QUANTIZE"
+    ]
+  },
+  {
+    "name": "exp",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 840,
+    "ops": [
+      "EXP"
+    ]
+  },
+  {
+    "name": "fully_connected",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 132296,
+    "ops": [
+      "FULLY_CONNECTED",
+      "RESHAPE"
+    ]
+  },
+  {
+    "name": "gather",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 944,
+    "ops": [
+      "GATHER"
+    ]
+  },
+  {
+    "name": "gelu",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 848,
+    "ops": [
+      "GELU"
+    ]
+  },
+  {
+    "name": "hard_swish",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 824,
+    "ops": [
+      "HARD_SWISH"
+    ]
+  },
+  {
+    "name": "layer_norm",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "quantize_failed",
+    "error": "in user code:"
+  },
+  {
+    "name": "leaky_relu",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 840,
+    "ops": [
+      "LEAKY_RELU"
+    ]
+  },
+  {
+    "name": "log",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 1312,
+    "ops": [
+      "ABS",
+      "ADD",
+      "LOG"
+    ]
+  },
+  {
+    "name": "logistic",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 824,
+    "ops": [
+      "LOGISTIC"
+    ]
+  },
+  {
+    "name": "max_pool",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 872,
+    "ops": [
+      "MAX_POOL_2D"
+    ]
+  },
+  {
+    "name": "maximum",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 2984,
+    "ops": [
+      "MAXIMUM"
+    ]
+  },
+  {
+    "name": "mean_time",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 936,
+    "ops": [
+      "MEAN"
+    ]
+  },
+  {
+    "name": "mul",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 3016,
+    "ops": [
+      "MUL"
+    ]
+  },
+  {
+    "name": "pad_causal",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 960,
+    "ops": [
+      "PAD"
+    ]
+  },
+  {
+    "name": "pointwise_conv2d",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 4920,
+    "ops": [
+      "CONV_2D"
+    ]
+  },
+  {
+    "name": "prelu",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "quantize_failed",
+    "error": "in user code:"
+  },
+  {
+    "name": "relu",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 824,
+    "ops": [
+      "RELU"
+    ]
+  },
+  {
+    "name": "relu6",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 824,
+    "ops": [
+      "RELU6"
+    ]
+  },
+  {
+    "name": "reshape",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 928,
+    "ops": [
+      "RESHAPE"
+    ]
+  },
+  {
+    "name": "resize_bilinear",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 952,
+    "ops": [
+      "RESIZE_BILINEAR"
+    ]
+  },
+  {
+    "name": "resize_nearest",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 944,
+    "ops": [
+      "RESIZE_NEAREST_NEIGHBOR"
+    ]
+  },
+  {
+    "name": "rsqrt",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 1312,
+    "ops": [
+      "ABS",
+      "ADD",
+      "RSQRT"
+    ]
+  },
+  {
+    "name": "softmax_last_axis",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 840,
+    "ops": [
+      "SOFTMAX"
+    ]
+  },
+  {
+    "name": "space_to_depth",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 1120,
+    "ops": [
+      "RESHAPE",
+      "SPACE_TO_DEPTH"
+    ]
+  },
+  {
+    "name": "split",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 1248,
+    "ops": [
+      "ADD",
+      "SPLIT"
+    ]
+  },
+  {
+    "name": "sqrt",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 1600,
+    "ops": [
+      "ABS",
+      "ADD",
+      "DEQUANTIZE",
+      "QUANTIZE",
+      "SQRT"
+    ]
+  },
+  {
+    "name": "strided_slice",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 1144,
+    "ops": [
+      "STRIDED_SLICE"
+    ]
+  },
+  {
+    "name": "sum_time",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 936,
+    "ops": [
+      "SUM"
+    ]
+  },
+  {
+    "name": "tanh",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 824,
+    "ops": [
+      "TANH"
+    ]
+  },
+  {
+    "name": "transpose",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 928,
+    "ops": [
+      "TRANSPOSE"
+    ]
+  },
+  {
+    "name": "transpose_conv",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 5552,
+    "ops": [
+      "TRANSPOSE_CONV"
+    ]
+  }
+]
