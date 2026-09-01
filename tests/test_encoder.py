@@ -23,8 +23,16 @@ from coral_speech.encoder import (
     state_shapes,
 )
 
+# The widening block is deliberate. A residual whose input and output widths
+# differ is the case that broke the first export, and a config where every
+# stride-1 block keeps its width never exercises the projection.
 CONFIG = EncoderConfig(
-    blocks=(Block(32, 5, stride=2), Block(32, 5, dilation=2, repeats=2), Block(48, 3, stride=2)),
+    blocks=(
+        Block(32, 5, stride=2),
+        Block(40, 5, dilation=2, repeats=2),
+        Block(48, 3, stride=2),
+        Block(56, 3, repeats=2),
+    ),
     n_mels=16,
     proj_dim=32,
     vocab=64,
@@ -33,6 +41,14 @@ CONFIG = EncoderConfig(
 
 def test_total_stride_multiplies_across_repeats():
     assert CONFIG.total_stride() == 4
+
+
+def test_residual_projection_spans_a_width_change():
+    widening = EncoderConfig(blocks=(Block(24, 3, repeats=2),), n_mels=8, proj_dim=8, vocab=8)
+    weights = init_weights(widening)
+    assert weights["blocks"][0]["residual"].shape == (1, 1, 8, 24)
+    out, _ = forward(widening, weights, tf.zeros((1, 1, 16, 8)))
+    assert out.shape == (1, 1, 16, 8)
 
 
 def test_receptive_field_grows_with_dilation():

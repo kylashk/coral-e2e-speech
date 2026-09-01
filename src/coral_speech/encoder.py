@@ -58,13 +58,14 @@ def parameter_count(config: EncoderConfig) -> dict[str, int]:
     counts = {"depthwise": 0, "pointwise": 0, "residual": 0, "bias": 0}
     channels_in = config.n_mels
     for block in config.blocks:
+        block_in = channels_in
         for _ in range(block.repeats):
             counts["depthwise"] += block.kernel * channels_in
             counts["pointwise"] += channels_in * block.channels
             counts["bias"] += block.channels
             channels_in = block.channels
         if block.stride == 1:
-            counts["residual"] += block.channels * block.channels + block.channels
+            counts["residual"] += block_in * block.channels + block.channels
 
     counts["projection"] = channels_in * config.proj_dim + config.proj_dim
     counts["output"] = config.proj_dim * config.vocab + config.vocab
@@ -82,7 +83,7 @@ def init_weights(config: EncoderConfig, seed: int = 0) -> dict:
 
     weights, channels_in = {"blocks": []}, config.n_mels
     for block in config.blocks:
-        subs = []
+        block_in, subs = channels_in, []
         for _ in range(block.repeats):
             subs.append(
                 {
@@ -94,7 +95,7 @@ def init_weights(config: EncoderConfig, seed: int = 0) -> dict:
             channels_in = block.channels
         entry = {"subs": subs}
         if block.stride == 1:
-            entry["residual"] = draw(1, 1, block.channels, block.channels)
+            entry["residual"] = draw(1, 1, block_in, block.channels)
             entry["residual_bias"] = np.zeros(block.channels, dtype=np.float32)
         weights["blocks"].append(entry)
 
