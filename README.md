@@ -25,6 +25,7 @@ evidence, and it is checked in under `results/`.
 | ID | Goal | Hardware needed | State |
 |----|------|-----------------|-------|
 | M0a | Operator support matrix | none, the compiler is static analysis | done, see [results/op_support.md](results/op_support.md) |
+| M0c | Encoder compiles with no CPU fallback | none | done, see [results/encoder_compilation.md](results/encoder_compilation.md) |
 | M0b | Per-invoke latency and two-device bandwidth | yes | not started |
 | M1 | Streaming keyword spotting, external-state plumbing | yes | not started |
 | M2 | Streaming CTC ASR, open vocabulary | yes | not started |
@@ -36,6 +37,8 @@ evidence, and it is checked in under `results/`.
     make probes     # build 45 single-op INT8 models
     make compile    # needs Docker Desktop running
     make report     # writes results/op_support.md
+    make encoders   # export, compile and report the streaming encoder
+    make budget     # SRAM and streaming-state estimates
 
 ## Layout
 

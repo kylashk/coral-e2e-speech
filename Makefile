@@ -29,3 +29,9 @@ encoders:
 	$(PY) tools/export_encoder.py --config dual_tpu --chunk-frames 16 --split-after 4
 	./tools/compile_encoders.sh
 	$(PY) tools/report_encoders.py
+
+budget:
+	$(PY) tools/budget.py
+
+test:
+	$(PY) -m pytest tests -q
