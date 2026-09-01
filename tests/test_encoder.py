@@ -95,3 +95,15 @@ def test_streaming_is_causal():
     second, _ = forward(CONFIG, weights, tf.constant(altered))
     early = 96 // CONFIG.total_stride()
     np.testing.assert_allclose(first.numpy()[:, :, :early], second.numpy()[:, :, :early], atol=1e-5)
+
+
+def test_split_segments_reproduce_the_whole_encoder():
+    """Two segments run in sequence must equal the unsplit model."""
+    weights = init_weights(CONFIG, seed=11)
+    audio = np.random.default_rng(3).standard_normal((1, 1, 64, CONFIG.n_mels)).astype("float32")
+    whole, _ = forward(CONFIG, weights, tf.constant(audio))
+
+    cut = 2
+    front, _ = forward(CONFIG, weights, tf.constant(audio), segment=(0, cut))
+    back, _ = forward(CONFIG, weights, front, segment=(cut, len(CONFIG.blocks)))
+    np.testing.assert_allclose(back.numpy(), whole.numpy(), rtol=1e-4, atol=1e-4)

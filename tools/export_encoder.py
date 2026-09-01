@@ -14,22 +14,36 @@ import tensorflow as tf
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
 from coral_speech.configs import ALL
-from coral_speech.encoder import forward, init_weights, state_shapes
+from coral_speech.encoder import (
+    forward,
+    init_weights,
+    segment_input_channels,
+    state_shapes,
+)
 
 OUT_DIR = pathlib.Path("build/encoders")
 
 
-def build(config, weights, chunk_frames: int):
-    shapes = state_shapes(config)
-    signature = [tf.TensorSpec((1, 1, chunk_frames, config.n_mels), tf.float32)]
-    signature += [tf.TensorSpec(shape, tf.float32) for shape in shapes]
+def build(config, weights, chunk_frames: int, segment):
+    start, _ = segment
+    channels = segment_input_channels(config, start)
+    frames = chunk_frames // _stride_before(config, start)
+    signature = [tf.TensorSpec((1, 1, frames, channels), tf.float32)]
+    signature += [tf.TensorSpec(shape, tf.float32) for shape in state_shapes(config, segment)]
 
     @tf.function(input_signature=signature)
     def streaming(audio, *states):
-        logits, new_states = forward(config, weights, audio, list(states))
-        return [logits, *new_states]
+        out, new_states = forward(config, weights, audio, list(states), segment=segment)
+        return [out, *new_states]
 
     return streaming.get_concrete_function(), signature
+
+
+def _stride_before(config, start: int) -> int:
+    stride = 1
+    for block in config.blocks[:start]:
+        stride *= block.stride**block.repeats
+    return stride
 
 
 def convert(concrete, signature) -> bytes:
@@ -51,6 +65,11 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", choices=sorted(ALL), default="single_tpu")
     parser.add_argument("--chunk-frames", type=int, default=16)
+    parser.add_argument(
+        "--split-after",
+        type=int,
+        help="block index to cut at, producing two models for two accelerators",
+    )
     args = parser.parse_args()
 
     config = ALL[args.config]
@@ -61,17 +80,22 @@ def main() -> None:
         )
 
     weights = init_weights(config)
-    concrete, signature = build(config, weights, args.chunk_frames)
-    model = convert(concrete, signature)
+    total = len(config.blocks)
+    cut = args.split_after
+    segments = [(0, total)] if cut is None else [(0, cut), (cut, total)]
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    path = OUT_DIR / f"{args.config}_chunk{args.chunk_frames}.tflite"
-    path.write_bytes(model)
+    for index, segment in enumerate(segments):
+        concrete, signature = build(config, weights, args.chunk_frames, segment)
+        model = convert(concrete, signature)
+        suffix = "" if cut is None else f"_seg{index}"
+        path = OUT_DIR / f"{args.config}_chunk{args.chunk_frames}{suffix}.tflite"
+        path.write_bytes(model)
 
-    interpreter = tf.lite.Interpreter(model_content=model)
-    ops = sorted({d["op_name"] for d in interpreter._get_ops_details()})
-    print(f"{path}  {len(model) / 1024 / 1024:.2f}MiB")
-    print(f"  inputs {len(signature)}, ops {', '.join(ops)}")
+        interpreter = tf.lite.Interpreter(model_content=model)
+        ops = sorted({d["op_name"] for d in interpreter._get_ops_details()})
+        print(f"{path}  {len(model) / 1024 / 1024:.2f}MiB")
+        print(f"  inputs {len(signature)}, ops {', '.join(ops)}")
 
 
 if __name__ == "__main__":

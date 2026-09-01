@@ -106,14 +106,21 @@ def init_weights(config: EncoderConfig, seed: int = 0) -> dict:
     return weights
 
 
-def state_shapes(config: EncoderConfig) -> list[tuple[int, int, int, int]]:
-    """Ring buffer shape for every sub-block, in call order."""
-    shapes, channels_in, = [], config.n_mels
-    for block in config.blocks:
+def state_shapes(config: EncoderConfig, segment: tuple[int, int] | None = None):
+    """Ring buffer shape for every sub-block in the segment, in call order."""
+    start, end = segment or (0, len(config.blocks))
+    shapes, channels_in = [], config.n_mels
+    for index, block in enumerate(config.blocks):
         for _ in range(block.repeats):
-            shapes.append((1, 1, block.context(), channels_in))
+            if start <= index < end:
+                shapes.append((1, 1, block.context(), channels_in))
             channels_in = block.channels
     return shapes
+
+
+def segment_input_channels(config: EncoderConfig, start: int) -> int:
+    """Channel width entering a segment that begins at the given block."""
+    return config.n_mels if start == 0 else config.blocks[start - 1].channels
 
 
 def _sub_block(x, weights, left, block: Block):
@@ -135,17 +142,29 @@ def _sub_block(x, weights, left, block: Block):
     return y + weights["bias"], new_left
 
 
-def forward(config: EncoderConfig, weights: dict, x, states: list | None = None):
+def forward(
+    config: EncoderConfig,
+    weights: dict,
+    x,
+    states: list | None = None,
+    segment: tuple[int, int] | None = None,
+):
     """Runs the encoder. Pass states to stream, omit them to run a whole utterance.
+
+    `segment` restricts the pass to a half-open range of blocks, which is how the
+    model is split across two accelerators. The compiler's own --num_segments
+    flag aborts on this model's 24 inputs, so the split is made here instead,
+    where the graph is generated and the cut point is chosen deliberately.
 
     Returns (logits, new_states). In batch mode the states are zeros on entry and
     the returned states are ignored.
     """
+    start, end = segment or (0, len(config.blocks))
     if states is None:
-        states = [tf.zeros(shape, dtype=x.dtype) for shape in state_shapes(config)]
+        states = [tf.zeros(shape, dtype=x.dtype) for shape in state_shapes(config, (start, end))]
 
     new_states, index = [], 0
-    for block, block_weights in zip(config.blocks, weights["blocks"]):
+    for block, block_weights in zip(config.blocks[start:end], weights["blocks"][start:end]):
         residual = x
         for repeat, sub_weights in enumerate(block_weights["subs"]):
             x, new_left = _sub_block(x, sub_weights, states[index], block)
@@ -158,6 +177,9 @@ def forward(config: EncoderConfig, weights: dict, x, states: list | None = None)
             projected = tf.nn.conv2d(residual, block_weights["residual"], strides=1, padding="SAME")
             x = x + projected + block_weights["residual_bias"]
         x = tf.nn.relu6(x)
+
+    if end != len(config.blocks):
+        return x, new_states
 
     x = tf.nn.conv2d(x, weights["projection"], strides=1, padding="SAME")
     x = tf.nn.relu6(x + weights["projection_bias"])
