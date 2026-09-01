@@ -23,9 +23,29 @@ HEADINGS = {
 }
 
 
+PROBES = pathlib.Path("build/probes")
+
+
+def check_fresh() -> None:
+    """Refuses to render a matrix that does not cover the probes on disk.
+
+    A failed compile leaves the previous run's reports in place, and rendering
+    them silently would present stale evidence as current.
+    """
+    built = {p.stem for p in PROBES.glob("*.tflite")}
+    reported = {p.stem for p in REPORTS.glob("*.stdout")}
+    missing = built - reported
+    if missing:
+        sys.exit(
+            f"{len(missing)} probe(s) have no compiler report: {', '.join(sorted(missing))}\n"
+            "Run tools/compile_probes.sh, and check it succeeded."
+        )
+
+
 def main() -> None:
     if not REPORTS.is_dir():
         sys.exit(f"{REPORTS} is missing. Run tools/compile_probes.sh first.")
+    check_fresh()
 
     version_file = REPORTS / "_version.txt"
     version = version_file.read_text().strip() if version_file.exists() else "unknown"

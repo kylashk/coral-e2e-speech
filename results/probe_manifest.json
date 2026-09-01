@@ -142,6 +142,22 @@
     ]
   },
   {
+    "name": "block_subsample",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 6760,
+    "ops": [
+      "CONV_2D",
+      "DEPTHWISE_CONV_2D",
+      "PAD"
+    ]
+  },
+  {
     "name": "concat",
     "input_shape": [
       1,
@@ -223,6 +239,35 @@
     "bytes": 2208,
     "ops": [
       "DEPTHWISE_CONV_2D"
+    ]
+  },
+  {
+    "name": "depthwise_conv2d_strided",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 2192,
+    "ops": [
+      "DEPTHWISE_CONV_2D"
+    ]
+  },
+  {
+    "name": "depthwise_conv2d_strided_valid",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 2496,
+    "ops": [
+      "DEPTHWISE_CONV_2D",
+      "PAD"
     ]
   },
   {
