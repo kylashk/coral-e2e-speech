@@ -348,21 +348,24 @@ def _(x):
 # Subsampling probes. The encoder halves the frame rate three times, so strided
 # depthwise convolution sits on the critical path and was missing above.
 
+# depthwise_conv2d rejects unequal row and column strides, so the encoder strides
+# both dimensions. Height is 1, so this is the same operation. The probes match.
+
 @probe("depthwise_conv2d_strided")
 def _(x):
-    return tf.nn.depthwise_conv2d(x, _const(1, 5, 32, 1), strides=[1, 1, 2, 1], padding="SAME")
+    return tf.nn.depthwise_conv2d(x, _const(1, 5, 32, 1), strides=[1, 2, 2, 1], padding="SAME")
 
 
 @probe("depthwise_conv2d_strided_valid")
 def _(x):
     y = tf.pad(x, [[0, 0], [0, 0], [4, 0], [0, 0]])
-    return tf.nn.depthwise_conv2d(y, _const(1, 5, 32, 1), strides=[1, 1, 2, 1], padding="VALID")
+    return tf.nn.depthwise_conv2d(y, _const(1, 5, 32, 1), strides=[1, 2, 2, 1], padding="VALID")
 
 
 @probe("block_subsample")
 def _(x):
     """Causal separable subsampling block, the encoder's prologue."""
     y = tf.pad(x, [[0, 0], [0, 0], [4, 0], [0, 0]])
-    y = tf.nn.depthwise_conv2d(y, _const(1, 5, 32, 1), strides=[1, 1, 2, 1], padding="VALID")
+    y = tf.nn.depthwise_conv2d(y, _const(1, 5, 32, 1), strides=[1, 2, 2, 1], padding="VALID")
     y = tf.nn.conv2d(y, _const(1, 1, 32, 64), strides=1, padding="SAME")
     return tf.nn.relu6(y)
