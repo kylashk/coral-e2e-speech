@@ -9,7 +9,12 @@ set -euo pipefail
 IMAGE=coral-edgetpu-compiler
 REPORTS=build/probe_reports
 
-docker build --platform linux/amd64 -t "$IMAGE" -f docker/edgetpu-compiler.Dockerfile docker
+# The image pins a released compiler and never changes, so rebuilding it on every
+# run only adds a network dependency to a step that does not need one. Set
+# REBUILD=1 to force it.
+if [ "${REBUILD:-0}" = 1 ] || ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
+  docker build --platform linux/amd64 -t "$IMAGE" -f docker/edgetpu-compiler.Dockerfile docker
+fi
 
 rm -rf "$REPORTS"
 mkdir -p "$REPORTS"
