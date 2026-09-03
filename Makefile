@@ -1,9 +1,12 @@
-PY := .venv/bin/python
+PY ?= .venv/bin/python
 
 .PHONY: setup corpus vocab probes compile report
 
 setup:
 	python3.10 -m venv .venv && .venv/bin/pip install -r requirements.txt
+
+setup-pi:
+	python3 -m venv .venv && .venv/bin/pip install -r requirements-pi.txt
 
 corpus:
 	$(PY) tools/fetch_corpus.py

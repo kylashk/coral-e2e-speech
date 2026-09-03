@@ -1,0 +1,5 @@
+# Runtime only. The Pi runs compiled models and never trains or converts, so it
+# does not need TensorFlow. tflite-runtime 2.14.0 is the newest release with an
+# aarch64 wheel for Python 3.11, which is what Bookworm ships.
+tflite-runtime==2.14.0
+numpy<2
