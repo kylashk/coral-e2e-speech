@@ -46,19 +46,58 @@ def _stride_before(config, start: int) -> int:
     return stride
 
 
-def convert(concrete, signature) -> bytes:
+def calibration_inputs(config, weights, rows, chunk_frames, segment):
+    """Yields real input tuples by streaming actual audio through the float model.
+
+    Calibrating a streaming model on random noise sets the quantisation range of
+    every ring buffer from a distribution the model never produces. Activations
+    after ReLU6 are non-negative and bounded, so noise calibration is not a
+    conservative approximation, it is simply the wrong range.
+    """
+    from coral_speech.data import features_for
+
+    total = len(config.blocks)
+    cut = segment[0] if segment[0] else segment[1]
+    stride = _stride_before(config, segment[0])
+
+    for row in rows:
+        features = features_for(row)
+        frames = (features.shape[0] // chunk_frames) * chunk_frames
+        if frames < chunk_frames:
+            continue
+        audio = features[:frames].reshape(1, 1, frames, config.n_mels).astype(np.float32)
+
+        front_states = [tf.zeros((1, *s[1:])) for s in state_shapes(config, (0, cut))]
+        back_states = [tf.zeros((1, *s[1:])) for s in state_shapes(config, (cut, total))]
+
+        for start in range(0, frames, chunk_frames):
+            chunk = tf.constant(audio[:, :, start : start + chunk_frames])
+            if segment[0] == 0:
+                yield [chunk.numpy(), *[s.numpy() for s in front_states]]
+            middle, front_states = forward(config, weights, chunk, front_states, (0, cut))
+            if segment[0] != 0:
+                yield [middle.numpy(), *[s.numpy() for s in back_states]]
+                _, back_states = forward(config, weights, middle, back_states, (cut, total))
+
+
+def convert(concrete, signature, representative) -> bytes:
     converter = tf.lite.TFLiteConverter.from_concrete_functions([concrete])
     converter.optimizations = [tf.lite.Optimize.DEFAULT]
     converter.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS_INT8]
     converter.inference_input_type = tf.int8
     converter.inference_output_type = tf.int8
 
-    rng = np.random.default_rng(0)
-    converter.representative_dataset = lambda: (
-        [rng.standard_normal(spec.shape).astype(np.float32) for spec in signature]
-        for _ in range(16)
-    )
+    converter.representative_dataset = representative
     return converter.convert()
+
+
+def random_representative(signature, samples: int = 16):
+    """Noise calibration. Valid for timing work only, never for accuracy."""
+    rng = np.random.default_rng(0)
+    return lambda: (
+        [rng.standard_normal(spec.shape).astype(np.float32) for spec in signature]
+        for _ in range(samples)
+    )
 
 
 def main() -> None:
@@ -70,6 +109,12 @@ def main() -> None:
         type=int,
         help="block index to cut at, producing two models for two accelerators",
     )
+    parser.add_argument(
+        "--calibrate",
+        help="manifest subset to draw real calibration data from; "
+             "without it the model is calibrated on noise and is valid for timing only",
+    )
+    parser.add_argument("--calibration-utterances", type=int, default=8)
     args = parser.parse_args()
 
     config = ALL[args.config]
@@ -85,9 +130,21 @@ def main() -> None:
     segments = [(0, total)] if cut is None else [(0, cut), (cut, total)]
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
+    rows = []
+    if args.calibrate:
+        from coral_speech.data import load_manifest
+        rows = sorted(load_manifest(args.calibrate), key=lambda r: r["duration"])
+        rows = rows[: args.calibration_utterances]
+
     for index, segment in enumerate(segments):
         concrete, signature = build(config, weights, args.chunk_frames, segment)
-        model = convert(concrete, signature)
+        if rows:
+            representative = lambda seg=segment: calibration_inputs(
+                config, weights, rows, args.chunk_frames, seg
+            )
+        else:
+            representative = random_representative(signature)
+        model = convert(concrete, signature, representative)
         suffix = "" if cut is None else f"_seg{index}"
         path = OUT_DIR / f"{args.config}_chunk{args.chunk_frames}{suffix}.tflite"
         path.write_bytes(model)
