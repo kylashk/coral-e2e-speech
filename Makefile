@@ -41,3 +41,17 @@ test:
 
 m0b-report:
 	$(PY) tools/report_m0b.py
+
+train:
+	$(PY) tools/train.py --resume
+
+overfit-check:
+	$(PY) tools/overfit_check.py
+
+quantization-gap:
+	$(PY) tools/quantization_gap.py
+
+librispeech:
+	$(PY) tools/fetch_librispeech.py train-clean-100
+	$(PY) tools/fetch_librispeech.py dev-clean
+	$(PY) tools/build_asr_tokenizer.py
