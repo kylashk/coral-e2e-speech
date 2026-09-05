@@ -145,7 +145,9 @@ def _sub_block(x, weights, left, block: Block):
     """One causal separable sub-block. Returns its output and its next state."""
     buffered = tf.concat([left, x], axis=2)
     context = block.context()
-    new_left = buffered[:, :, buffered.shape[2] - context :, :] if context else left
+    # Negative indexing keeps the static shape that export needs while still
+    # working when training traces with an unknown time dimension.
+    new_left = buffered[:, :, -context:, :] if context else left
 
     # depthwise_conv2d rejects unequal row and column strides. Height is always 1
     # and the kernel is height 1, so striding both dimensions changes nothing.

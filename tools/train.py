@@ -3,9 +3,13 @@
 The blank symbol is the last output index, so the tokenizer is trained with one
 fewer piece than the output width. This keeps the output layer at exactly the
 size every budget and compilation figure in results/ was measured against.
+
+Checkpoints save every --save-every steps and --resume continues from the last
+one, because rented spot GPUs are interrupted without warning.
 """
 
 import argparse
+import json
 import pathlib
 import sys
 import time
@@ -15,16 +19,17 @@ import sentencepiece as spm
 import tensorflow as tf
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
+from coral_speech.augment import spec_augment
 from coral_speech.configs import ALL
 from coral_speech.data import batches, load_manifest
+from coral_speech.decode import greedy, word_error_rate
 from coral_speech.encoder import forward, init_weights, to_variables, trainable
 
 
 def ctc_loss(config, weights, x, frame_lengths, labels, label_lengths):
     logits, _ = forward(config, weights, x)
     logits = tf.squeeze(logits, axis=1)
-    logit_lengths = tf.cast(tf.math.ceil(frame_lengths / config.total_stride()), tf.int32)
-    logit_lengths = tf.minimum(logit_lengths, tf.shape(logits)[1])
+    logit_lengths = logit_lengths_for(config, frame_lengths, tf.shape(logits)[1])
     return tf.reduce_mean(
         tf.nn.ctc_loss(
             labels=labels,
@@ -37,15 +42,42 @@ def ctc_loss(config, weights, x, frame_lengths, labels, label_lengths):
     )
 
 
+def logit_lengths_for(config, frame_lengths, cap):
+    lengths = tf.cast(tf.math.ceil(frame_lengths / config.total_stride()), tf.int32)
+    return tf.minimum(lengths, cap)
+
+
+def evaluate(config, weights, rows, tokenizer, batch_size: int, limit: int) -> dict:
+    """Greedy WER over a fixed slice of a manifest."""
+    references, hypotheses = [], []
+    for batch in batches(rows[:limit], tokenizer, batch_size, shuffle=False):
+        x, frame_lengths, labels, label_lengths = batch
+        logits, _ = forward(config, weights, tf.constant(x))
+        logits = tf.squeeze(logits, axis=1).numpy()
+        lengths = logit_lengths_for(config, frame_lengths, logits.shape[1]).numpy()
+        for ids, label, length in zip(greedy(logits, config.vocab - 1, lengths), labels, label_lengths):
+            hypotheses.append(tokenizer.decode(ids))
+            references.append(tokenizer.decode(label[:length].tolist()))
+    return word_error_rate(references, hypotheses)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", choices=sorted(ALL), default="dual_tpu")
-    parser.add_argument("--subset", default="dev-clean")
+    parser.add_argument("--subset", default="train-clean-100")
+    parser.add_argument("--dev-subset", default="dev-clean")
     parser.add_argument("--tokenizer", default="assets/tokenizer/librispeech1023.model")
-    parser.add_argument("--batch-size", type=int, default=8)
-    parser.add_argument("--steps", type=int, default=100)
+    parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument("--steps", type=int, default=200_000)
     parser.add_argument("--lr", type=float, default=3e-4)
-    parser.add_argument("--warmup", type=int, default=500)
+    parser.add_argument("--warmup", type=int, default=2000)
+    parser.add_argument("--augment", action="store_true", default=True)
+    parser.add_argument("--no-augment", dest="augment", action="store_false")
+    parser.add_argument("--out", default="build/train")
+    parser.add_argument("--save-every", type=int, default=1000)
+    parser.add_argument("--eval-every", type=int, default=5000)
+    parser.add_argument("--eval-utterances", type=int, default=256)
+    parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
 
     config = ALL[args.config]
@@ -56,10 +88,27 @@ def main() -> None:
     )
 
     rows = load_manifest(args.subset)
+    dev_rows = sorted(load_manifest(args.dev_subset), key=lambda r: r["duration"])
     weights = to_variables(init_weights(config))
+
+    # Checkpoint order follows trainable(), which walks the weight tree in
+    # insertion order. Changing the tree's shape invalidates old checkpoints.
     variables = trainable(weights)
     optimiser = tf.keras.optimizers.Adam(args.lr)
-    print(f"{len(rows):,} utterances, {sum(int(np.prod(v.shape)) for v in variables) / 1e6:.2f}M params")
+    step_counter = tf.Variable(0, dtype=tf.int64, trainable=False)
+    checkpoint = tf.train.Checkpoint(
+        weights=variables, optimiser=optimiser, step=step_counter
+    )
+    out = pathlib.Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    manager = tf.train.CheckpointManager(checkpoint, str(out / "ckpt"), max_to_keep=3)
+
+    if args.resume and manager.latest_checkpoint:
+        checkpoint.restore(manager.latest_checkpoint).expect_partial()
+        print(f"resumed from {manager.latest_checkpoint} at step {int(step_counter)}")
+
+    params = sum(int(np.prod(v.shape)) for v in variables)
+    print(f"{len(rows):,} utterances, {params / 1e6:.2f}M params, augment={args.augment}")
 
     signature = [
         tf.TensorSpec([None, 1, None, config.n_mels], tf.float32),
@@ -77,19 +126,50 @@ def main() -> None:
         optimiser.apply_gradients(zip(grads, variables))
         return loss, norm
 
-    seen, start = 0, time.time()
-    while seen < args.steps:
-        for batch in batches(rows, tokenizer, args.batch_size, seed=seen):
-            scale = min(1.0, (seen + 1) / args.warmup)
-            optimiser.learning_rate.assign(args.lr * scale)
-            loss, norm = step(*batch)
-            seen += 1
-            if seen % 10 == 0 or seen == 1:
-                rate = seen / (time.time() - start)
-                print(f"  step {seen:>5}  loss {float(loss):8.3f}  "
-                      f"grad {float(norm):7.2f}  {rate:.2f} steps/s")
-            if seen >= args.steps:
+    log = (out / "log.jsonl").open("a")
+    rng = np.random.default_rng(0)
+    start, window = time.time(), []
+
+    while int(step_counter) < args.steps:
+        epoch_seed = int(step_counter)
+        for x, frame_lengths, labels, label_lengths in batches(
+            rows, tokenizer, args.batch_size, seed=epoch_seed
+        ):
+            if args.augment:
+                x = spec_augment(x, frame_lengths, rng)
+
+            current = int(step_counter) + 1
+            optimiser.learning_rate.assign(args.lr * min(1.0, current / args.warmup))
+            loss, norm = step(x, frame_lengths, labels, label_lengths)
+            step_counter.assign(current)
+            window.append(float(loss))
+
+            if current % 50 == 0:
+                rate = current / max(time.time() - start, 1e-9)
+                record = {"step": current, "loss": round(float(np.mean(window)), 4),
+                          "grad_norm": round(float(norm), 3), "steps_per_s": round(rate, 3)}
+                print(f"  step {current:>7}  loss {record['loss']:8.3f}  "
+                      f"grad {record['grad_norm']:7.2f}  {rate:.2f} steps/s")
+                log.write(json.dumps(record) + "\n")
+                log.flush()
+                window = []
+
+            if current % args.save_every == 0:
+                manager.save()
+
+            if current % args.eval_every == 0:
+                result = evaluate(config, weights, dev_rows, tokenizer,
+                                  args.batch_size, args.eval_utterances)
+                print(f"  eval  step {current}  WER {result['wer']:.4f} "
+                      f"({result['errors']}/{result['words']})")
+                log.write(json.dumps({"step": current, **result}) + "\n")
+                log.flush()
+
+            if int(step_counter) >= args.steps:
                 break
+
+    manager.save()
+    print(f"done at step {int(step_counter)}, checkpoints in {out / 'ckpt'}")
 
 
 if __name__ == "__main__":
