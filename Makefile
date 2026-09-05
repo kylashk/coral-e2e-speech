@@ -38,3 +38,6 @@ budget:
 
 test:
 	$(PY) -m pytest tests -q
+
+m0b-report:
+	$(PY) tools/report_m0b.py
