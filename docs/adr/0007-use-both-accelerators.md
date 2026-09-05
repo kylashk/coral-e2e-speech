@@ -50,7 +50,19 @@ somewhere else entirely, in the two-models-per-device case above.
 - The M2 encoder targets the split `dual_tpu` shape: 9M parameters, 2.57MiB and
   6.20MiB halves, both fully resident.
 - At a real-time factor of 0.031 there is roughly 30x compute headroom. Latency
-  is dominated by the 160ms chunk, not by the 4.92ms of compute, so the next
-  latency win is a smaller chunk rather than a smaller model.
+  is dominated by the chunk, not by compute, so the next latency win is a
+  smaller chunk rather than a smaller model. Measured immediately after:
+
+  | chunk | audio | p50 | real-time factor |
+  |---|---|---|---|
+  | 8 frames | 80ms | 4.54ms | 0.057 |
+  | 16 frames | 160ms | 5.00ms | 0.031 |
+  | 32 frames | 320ms | 5.91ms | 0.018 |
+
+  Four times the audio costs 1.3x the time, so an invocation is almost entirely
+  a fixed cost of reading 8.77MiB of weights, about 4.1ms, plus roughly 0.045ms
+  per frame. Small chunks are therefore nearly free. The operating point is an
+  80ms chunk for about 85ms of algorithmic latency, and 80ms is the floor only
+  because 8x subsampling requires a multiple of 8 frames.
 - Nothing here measures accuracy. These are latency figures for randomly
   initialised weights, and the shapes are what was measured, not the model.
