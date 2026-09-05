@@ -31,7 +31,7 @@ TINY = EncoderConfig(
 
 def main() -> None:
     tokenizer = spm.SentencePieceProcessor(
-        model_file="build/tokenizer/librispeech1023.model"
+        model_file="assets/tokenizer/librispeech1023.model"
     )
     rows = sorted(load_manifest("dev-clean"), key=lambda r: r["duration"])[:8]
     batch = next(batches(rows, tokenizer, batch_size=8, shuffle=False))

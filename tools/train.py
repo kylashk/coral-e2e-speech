@@ -41,7 +41,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", choices=sorted(ALL), default="dual_tpu")
     parser.add_argument("--subset", default="dev-clean")
-    parser.add_argument("--tokenizer", default="build/tokenizer/librispeech1023.model")
+    parser.add_argument("--tokenizer", default="assets/tokenizer/librispeech1023.model")
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--steps", type=int, default=100)
     parser.add_argument("--lr", type=float, default=3e-4)
