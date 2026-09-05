@@ -107,3 +107,16 @@ def test_split_segments_reproduce_the_whole_encoder():
     front, _ = forward(CONFIG, weights, tf.constant(audio), segment=(0, cut))
     back, _ = forward(CONFIG, weights, front, segment=(cut, len(CONFIG.blocks)))
     np.testing.assert_allclose(back.numpy(), whole.numpy(), rtol=1e-4, atol=1e-4)
+
+
+def test_batch_mode_accepts_more_than_one_utterance():
+    weights = init_weights(CONFIG, seed=5)
+    out, _ = forward(CONFIG, weights, tf.zeros((4, 1, 64, CONFIG.n_mels)))
+    assert out.shape[0] == 4
+
+
+def test_trainable_returns_every_variable_once():
+    from coral_speech.encoder import to_variables, trainable
+    variables = trainable(to_variables(init_weights(CONFIG, seed=5)))
+    assert len(variables) == len({id(v) for v in variables})
+    assert all(isinstance(v, tf.Variable) for v in variables)

@@ -106,6 +106,24 @@ def init_weights(config: EncoderConfig, seed: int = 0) -> dict:
     return weights
 
 
+def to_variables(weights: dict) -> dict:
+    """Wraps drawn weights in tf.Variables so they can be trained."""
+    if isinstance(weights, dict):
+        return {k: to_variables(v) for k, v in weights.items()}
+    if isinstance(weights, list):
+        return [to_variables(v) for v in weights]
+    return tf.Variable(weights)
+
+
+def trainable(weights) -> list:
+    """Flattens the weight tree into the list an optimiser expects."""
+    if isinstance(weights, dict):
+        return [v for value in weights.values() for v in trainable(value)]
+    if isinstance(weights, list):
+        return [v for value in weights for v in trainable(value)]
+    return [weights]
+
+
 def state_shapes(config: EncoderConfig, segment: tuple[int, int] | None = None):
     """Ring buffer shape for every sub-block in the segment, in call order."""
     start, end = segment or (0, len(config.blocks))
@@ -161,7 +179,14 @@ def forward(
     """
     start, end = segment or (0, len(config.blocks))
     if states is None:
-        states = [tf.zeros(shape, dtype=x.dtype) for shape in state_shapes(config, (start, end))]
+        # tf.shape rather than x.shape so a training graph can take a dynamic
+        # batch without retracing. Export always passes states explicitly, so
+        # this branch never runs where static shapes are required.
+        batch = tf.shape(x)[0]
+        states = [
+            tf.zeros(tf.stack([batch, 1, shape[2], shape[3]]), dtype=x.dtype)
+            for shape in state_shapes(config, (start, end))
+        ]
 
     new_states, index = [], 0
     for block, block_weights in zip(config.blocks[start:end], weights["blocks"][start:end]):
