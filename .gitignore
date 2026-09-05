@@ -3,6 +3,7 @@ __pycache__/
 *.pyc
 .pytest_cache/
 data/corpus/
+data/librispeech/
 data/*.txt
 build/
 *.tflite
