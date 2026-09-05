@@ -26,7 +26,7 @@ evidence, and it is checked in under `results/`.
 |----|------|-----------------|-------|
 | M0a | Operator support matrix | none, the compiler is static analysis | done, see [results/op_support.md](results/op_support.md) |
 | M0c | Encoder compiles with no CPU fallback | none | done, see [results/encoder_compilation.md](results/encoder_compilation.md) |
-| M0b | Per-invoke latency and two-device bandwidth | yes | not started |
+| M0b | Per-invoke latency and two-device bandwidth | yes | done, see [results/m0b_latency.md](results/m0b_latency.md) |
 | M1 | Streaming keyword spotting, external-state plumbing | yes | not started |
 | M2 | Streaming CTC ASR, open vocabulary | yes | not started |
 | M3 | Multiband convolutional vocoder | yes | not started |
