@@ -10,6 +10,7 @@ one, because rented spot GPUs are interrupted without warning.
 
 import argparse
 import json
+import math
 import pathlib
 import sys
 import time
@@ -42,6 +43,21 @@ def ctc_loss(config, weights, x, frame_lengths, labels, label_lengths):
     )
 
 
+def learning_rate(step: int, peak: float, warmup: int, total: int, final_fraction: float) -> float:
+    """Linear warmup, then cosine decay to a small fraction of the peak.
+
+    The previous schedule warmed up and then held the rate constant for the whole
+    run. Decaying it is worth more to final word error rate than any optimiser
+    choice, because CTC keeps making large alignment corrections at a high rate
+    and never settles.
+    """
+    if step < warmup:
+        return peak * step / warmup
+    progress = min(1.0, (step - warmup) / max(1, total - warmup))
+    cosine = 0.5 * (1.0 + math.cos(math.pi * progress))
+    return peak * (final_fraction + (1.0 - final_fraction) * cosine)
+
+
 def logit_lengths_for(config, frame_lengths, cap):
     lengths = tf.cast(tf.math.ceil(frame_lengths / config.total_stride()), tf.int32)
     return tf.minimum(lengths, cap)
@@ -69,8 +85,10 @@ def main() -> None:
     parser.add_argument("--tokenizer", default="assets/tokenizer/librispeech1023.model")
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--steps", type=int, default=200_000)
-    parser.add_argument("--lr", type=float, default=3e-4)
+    parser.add_argument("--lr", type=float, default=8e-4, help="peak learning rate")
     parser.add_argument("--warmup", type=int, default=2000)
+    parser.add_argument("--weight-decay", type=float, default=1e-2)
+    parser.add_argument("--final-lr-fraction", type=float, default=0.01)
     parser.add_argument("--augment", action="store_true", default=True)
     parser.add_argument("--no-augment", dest="augment", action="store_false")
     parser.add_argument("--out", default="build/train")
@@ -101,7 +119,12 @@ def main() -> None:
     # Checkpoint order follows trainable(), which walks the weight tree in
     # insertion order. Changing the tree's shape invalidates old checkpoints.
     variables = trainable(weights)
-    optimiser = tf.keras.optimizers.Adam(args.lr)
+    # AdamW rather than Adam: the only difference is decoupled weight decay, and
+    # this run previously had no regularisation but SpecAugment. A 8.8M model on
+    # 100 hours of read speech has room to memorise.
+    optimiser = tf.keras.optimizers.AdamW(
+        learning_rate=args.lr, weight_decay=args.weight_decay
+    )
     step_counter = tf.Variable(0, dtype=tf.int64, trainable=False)
     checkpoint = tf.train.Checkpoint(
         weights=variables, optimiser=optimiser, step=step_counter
@@ -146,7 +169,9 @@ def main() -> None:
                 x = spec_augment(x, frame_lengths, rng)
 
             current = int(step_counter) + 1
-            optimiser.learning_rate.assign(args.lr * min(1.0, current / args.warmup))
+            optimiser.learning_rate.assign(
+                learning_rate(current, args.lr, args.warmup, args.steps, args.final_lr_fraction)
+            )
             loss, norm = step(x, frame_lengths, labels, label_lengths)
             step_counter.assign(current)
             window.append(float(loss))

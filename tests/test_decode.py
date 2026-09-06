@@ -46,3 +46,20 @@ def test_word_error_rate_weights_by_reference_length():
 
 def test_perfect_transcription_is_zero():
     assert word_error_rate(["HELLO WORLD"], ["HELLO WORLD"])["wer"] == 0.0
+
+
+def _lr(step, peak=1.0, warmup=100, total=1000, final=0.01):
+    import importlib.util, pathlib as pl
+    spec = importlib.util.spec_from_file_location(
+        "trainmod", pl.Path(__file__).parent.parent / "tools" / "train.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.learning_rate(step, peak, warmup, total, final)
+
+
+def test_learning_rate_warms_up_then_decays():
+    assert _lr(0) == 0.0
+    assert abs(_lr(100) - 1.0) < 1e-9, "peak is reached at the end of warmup"
+    assert _lr(550) < _lr(100), "rate must fall after warmup"
+    assert _lr(1000) < 0.02, "rate must end near the floor"
