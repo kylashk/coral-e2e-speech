@@ -19,7 +19,12 @@ ROOT = pathlib.Path("data/librispeech")
 
 def load_manifest(subset: str, max_duration: float = 17.0) -> list[dict]:
     path = ROOT / f"{subset}.jsonl"
-    rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    rows = []
+    for position, line in enumerate(path.read_text().splitlines()):
+        if line.strip():
+            row = json.loads(line)
+            row["index"] = position
+            rows.append(row)
     return [r for r in rows if r["duration"] <= max_duration]
 
 
@@ -29,7 +34,26 @@ def features_for(row: dict) -> np.ndarray:
     return normalise_features(log_mel(audio))
 
 
-def batches(rows, tokenizer, batch_size: int, shuffle: bool = True, seed: int = 0):
+class FeatureStore:
+    """Precomputed log-mel features, memory mapped and sliced per utterance."""
+
+    def __init__(self, subset: str):
+        index = np.load(ROOT / f"{subset}.index.npz")
+        self.offsets = index["offsets"]
+        self.lengths = index["lengths"]
+        self.array = np.memmap(
+            ROOT / f"{subset}.features.f16",
+            dtype=np.float16,
+            mode="r",
+            shape=(int(self.offsets[-1]), int(index["mels"])),
+        )
+
+    def __getitem__(self, row_index: int) -> np.ndarray:
+        start = self.offsets[row_index]
+        return np.asarray(self.array[start : start + self.lengths[row_index]], dtype=np.float32)
+
+
+def batches(rows, tokenizer, batch_size: int, shuffle: bool = True, seed: int = 0, store=None):
     """Yields (features, feature_lengths, labels, label_lengths) as padded arrays."""
     ordered = sorted(rows, key=lambda r: r["duration"])
     groups = [ordered[i : i + batch_size] for i in range(0, len(ordered), batch_size)]
@@ -37,7 +61,7 @@ def batches(rows, tokenizer, batch_size: int, shuffle: bool = True, seed: int = 
         np.random.default_rng(seed).shuffle(groups)
 
     for group in groups:
-        feats = [features_for(row) for row in group]
+        feats = [store[row["index"]] if store else features_for(row) for row in group]
         labels = [tokenizer.encode(row["text"]) for row in group]
         if any(len(l) == 0 for l in labels):
             continue

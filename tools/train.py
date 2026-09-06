@@ -21,7 +21,7 @@ import tensorflow as tf
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
 from coral_speech.augment import spec_augment
 from coral_speech.configs import ALL
-from coral_speech.data import batches, load_manifest
+from coral_speech.data import FeatureStore, batches, load_manifest
 from coral_speech.decode import greedy, word_error_rate
 from coral_speech.encoder import forward, init_weights, to_variables, trainable
 
@@ -47,10 +47,10 @@ def logit_lengths_for(config, frame_lengths, cap):
     return tf.minimum(lengths, cap)
 
 
-def evaluate(config, weights, rows, tokenizer, batch_size: int, limit: int) -> dict:
+def evaluate(config, weights, rows, tokenizer, batch_size: int, limit: int, store=None) -> dict:
     """Greedy WER over a fixed slice of a manifest."""
     references, hypotheses = [], []
-    for batch in batches(rows[:limit], tokenizer, batch_size, shuffle=False):
+    for batch in batches(rows[:limit], tokenizer, batch_size, shuffle=False, store=store):
         x, frame_lengths, labels, label_lengths = batch
         logits, _ = forward(config, weights, tf.constant(x))
         logits = tf.squeeze(logits, axis=1).numpy()
@@ -78,6 +78,11 @@ def main() -> None:
     parser.add_argument("--eval-every", type=int, default=5000)
     parser.add_argument("--eval-utterances", type=int, default=256)
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument(
+        "--precomputed",
+        action="store_true",
+        help="read features from the store built by tools/precompute_features.py",
+    )
     args = parser.parse_args()
 
     config = ALL[args.config]
@@ -89,6 +94,8 @@ def main() -> None:
 
     rows = load_manifest(args.subset)
     dev_rows = sorted(load_manifest(args.dev_subset), key=lambda r: r["duration"])
+    store = FeatureStore(args.subset) if args.precomputed else None
+    dev_store = FeatureStore(args.dev_subset) if args.precomputed else None
     weights = to_variables(init_weights(config))
 
     # Checkpoint order follows trainable(), which walks the weight tree in
@@ -133,7 +140,7 @@ def main() -> None:
     while int(step_counter) < args.steps:
         epoch_seed = int(step_counter)
         for x, frame_lengths, labels, label_lengths in batches(
-            rows, tokenizer, args.batch_size, seed=epoch_seed
+            rows, tokenizer, args.batch_size, seed=epoch_seed, store=store
         ):
             if args.augment:
                 x = spec_augment(x, frame_lengths, rng)
@@ -159,7 +166,7 @@ def main() -> None:
 
             if current % args.eval_every == 0:
                 result = evaluate(config, weights, dev_rows, tokenizer,
-                                  args.batch_size, args.eval_utterances)
+                                  args.batch_size, args.eval_utterances, store=dev_store)
                 print(f"  eval  step {current}  WER {result['wer']:.4f} "
                       f"({result['errors']}/{result['words']})")
                 log.write(json.dumps({"step": current, **result}) + "\n")
