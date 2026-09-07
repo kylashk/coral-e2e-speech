@@ -18,7 +18,9 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from coral_speech.configs import ALL
 from coral_speech.data import FeatureStore, batches, load_manifest
+from coral_speech.beam import decode_batch
 from coral_speech.decode import greedy, word_error_rate
+from coral_speech.lm import NgramLM
 from coral_speech.encoder import forward, init_weights, to_variables, trainable
 from train import logit_lengths_for
 
@@ -33,6 +35,11 @@ def main() -> None:
     parser.add_argument("--limit", type=int, default=0, help="0 scores the whole subset")
     parser.add_argument("--samples", type=int, default=8)
     parser.add_argument("--precomputed", action="store_true")
+    parser.add_argument("--beam", type=int, default=0, help="0 decodes greedily")
+    parser.add_argument("--top-k", type=int, default=8)
+    parser.add_argument("--lm", help="pickled n-gram model from tools/build_lm.py")
+    parser.add_argument("--alpha", type=float, default=0.5, help="language model weight")
+    parser.add_argument("--beta", type=float, default=1.0, help="bonus per emitted piece")
     args = parser.parse_args()
 
     config = ALL[args.config]
@@ -42,6 +49,11 @@ def main() -> None:
     status = checkpoint.restore(args.checkpoint)
     status.expect_partial()
     print(f"restored {args.checkpoint}")
+
+    lm = NgramLM.load(args.lm) if args.lm else None
+    if lm:
+        print(f"language model: order {lm.order}, {len(lm):,} n-grams, "
+              f"alpha={args.alpha} beta={args.beta}")
 
     rows = sorted(load_manifest(args.subset), key=lambda r: r["duration"])
     if args.limit:
@@ -55,7 +67,12 @@ def main() -> None:
         logits, _ = forward(config, weights, tf.constant(x))
         logits = tf.squeeze(logits, axis=1).numpy()
         lengths = logit_lengths_for(config, frame_lengths, logits.shape[1]).numpy()
-        for ids, label, length in zip(greedy(logits, config.vocab - 1, lengths), labels, label_lengths):
+        if args.beam:
+            decoded = decode_batch(logits, config.vocab - 1, lengths, beam_width=args.beam,
+                                   top_k=args.top_k, lm=lm, alpha=args.alpha, beta=args.beta)
+        else:
+            decoded = greedy(logits, config.vocab - 1, lengths)
+        for ids, label, length in zip(decoded, labels, label_lengths):
             hypotheses.append(tokenizer.decode(ids))
             references.append(tokenizer.decode(label[:length].tolist()))
 
