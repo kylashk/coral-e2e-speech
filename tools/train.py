@@ -22,7 +22,7 @@ import tensorflow as tf
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
 from coral_speech.augment import spec_augment
 from coral_speech.configs import ALL
-from coral_speech.data import FeatureStore, batches, load_manifest
+from coral_speech.data import batches, load_manifest, open_stores
 from coral_speech.decode import greedy, word_error_rate
 from coral_speech.encoder import forward, init_weights, to_variables, trainable
 
@@ -63,10 +63,10 @@ def logit_lengths_for(config, frame_lengths, cap):
     return tf.minimum(lengths, cap)
 
 
-def evaluate(config, weights, rows, tokenizer, batch_size: int, limit: int, store=None) -> dict:
+def evaluate(config, weights, rows, tokenizer, batch_size: int, limit: int, stores=None) -> dict:
     """Greedy WER over a fixed slice of a manifest."""
     references, hypotheses = [], []
-    for batch in batches(rows[:limit], tokenizer, batch_size, shuffle=False, store=store):
+    for batch in batches(rows[:limit], tokenizer, batch_size, shuffle=False, stores=stores):
         x, frame_lengths, labels, label_lengths = batch
         logits, _ = forward(config, weights, tf.constant(x))
         logits = tf.squeeze(logits, axis=1).numpy()
@@ -80,7 +80,8 @@ def evaluate(config, weights, rows, tokenizer, batch_size: int, limit: int, stor
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", choices=sorted(ALL), default="dual_tpu")
-    parser.add_argument("--subset", default="train-clean-100")
+    parser.add_argument("--subset", default="train-clean-100",
+                        help="one subset, or several comma-separated")
     parser.add_argument("--dev-subset", default="dev-clean")
     parser.add_argument("--tokenizer", default="assets/tokenizer/librispeech1023.model")
     parser.add_argument("--batch-size", type=int, default=16)
@@ -97,6 +98,12 @@ def main() -> None:
     parser.add_argument("--eval-utterances", type=int, default=256)
     parser.add_argument("--resume", action="store_true")
     parser.add_argument(
+        "--patience",
+        type=int,
+        default=6,
+        help="stop after this many evaluations with no improvement; 0 disables",
+    )
+    parser.add_argument(
         "--precomputed",
         action="store_true",
         help="read features from the store built by tools/precompute_features.py",
@@ -112,8 +119,8 @@ def main() -> None:
 
     rows = load_manifest(args.subset)
     dev_rows = sorted(load_manifest(args.dev_subset), key=lambda r: r["duration"])
-    store = FeatureStore(args.subset) if args.precomputed else None
-    dev_store = FeatureStore(args.dev_subset) if args.precomputed else None
+    stores = open_stores(args.subset) if args.precomputed else None
+    dev_stores = open_stores(args.dev_subset) if args.precomputed else None
     weights = to_variables(init_weights(config))
 
     # Checkpoint order follows trainable(), which walks the weight tree in
@@ -132,6 +139,10 @@ def main() -> None:
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     manager = tf.train.CheckpointManager(checkpoint, str(out / "ckpt"), max_to_keep=3)
+    # The rolling checkpoints are the most recent three, which is not the same
+    # as the best. The previous run's best score came at step 75,000 and had
+    # been rotated away by the time the run finished.
+    best_manager = tf.train.CheckpointManager(checkpoint, str(out / "best"), max_to_keep=1)
 
     if args.resume and manager.latest_checkpoint:
         checkpoint.restore(manager.latest_checkpoint).expect_partial()
@@ -159,11 +170,12 @@ def main() -> None:
     log = (out / "log.jsonl").open("a")
     rng = np.random.default_rng(0)
     start, window = time.time(), []
+    best_wer, best_step, since_best = float("inf"), 0, 0
 
     while int(step_counter) < args.steps:
         epoch_seed = int(step_counter)
         for x, frame_lengths, labels, label_lengths in batches(
-            rows, tokenizer, args.batch_size, seed=epoch_seed, store=store
+            rows, tokenizer, args.batch_size, seed=epoch_seed, stores=stores
         ):
             if args.augment:
                 x = spec_augment(x, frame_lengths, rng)
@@ -191,17 +203,31 @@ def main() -> None:
 
             if current % args.eval_every == 0:
                 result = evaluate(config, weights, dev_rows, tokenizer,
-                                  args.batch_size, args.eval_utterances, store=dev_store)
+                                  args.batch_size, args.eval_utterances, stores=dev_stores)
+                improved = result["wer"] < best_wer - 1e-6
+                if improved:
+                    best_wer, best_step, since_best = result["wer"], current, 0
+                    best_manager.save()
+                else:
+                    since_best += 1
                 print(f"  eval  step {current}  WER {result['wer']:.4f} "
-                      f"({result['errors']}/{result['words']})")
-                log.write(json.dumps({"step": current, **result}) + "\n")
+                      f"({result['errors']}/{result['words']})"
+                      f"{'  best' if improved else f'  no gain for {since_best}'}")
+                log.write(json.dumps({"step": current, "best_wer": best_wer, **result}) + "\n")
                 log.flush()
+
+                if args.patience and since_best >= args.patience:
+                    print(f"early stop: {since_best} evaluations without improvement on "
+                          f"{best_wer:.4f} at step {best_step}")
+                    manager.save()
+                    return
 
             if int(step_counter) >= args.steps:
                 break
 
     manager.save()
-    print(f"done at step {int(step_counter)}, checkpoints in {out / 'ckpt'}")
+    print(f"done at step {int(step_counter)}, checkpoints in {out / 'ckpt'}, "
+          f"best WER {best_wer:.4f} at step {best_step} in {out / 'best'}")
 
 
 if __name__ == "__main__":

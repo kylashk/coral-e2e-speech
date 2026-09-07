@@ -17,15 +17,27 @@ from coral_speech.frontend import log_mel, normalise_features
 ROOT = pathlib.Path("data/librispeech")
 
 
-def load_manifest(subset: str, max_duration: float = 17.0) -> list[dict]:
-    path = ROOT / f"{subset}.jsonl"
+def load_manifest(subsets: str, max_duration: float = 17.0) -> list[dict]:
+    """Loads one or more comma-separated subsets into a single row list.
+
+    Each row records which subset it came from and its position within that
+    subset's manifest, so the matching feature store can be found later.
+    """
     rows = []
-    for position, line in enumerate(path.read_text().splitlines()):
-        if line.strip():
-            row = json.loads(line)
-            row["index"] = position
-            rows.append(row)
+    for subset in subsets.split(","):
+        path = ROOT / f"{subset.strip()}.jsonl"
+        for position, line in enumerate(path.read_text().splitlines()):
+            if line.strip():
+                row = json.loads(line)
+                row["index"] = position
+                row["subset"] = subset.strip()
+                rows.append(row)
     return [r for r in rows if r["duration"] <= max_duration]
+
+
+def open_stores(subsets: str) -> dict:
+    """One feature store per subset, keyed the way rows record their origin."""
+    return {name.strip(): FeatureStore(name.strip()) for name in subsets.split(",")}
 
 
 def features_for(row: dict) -> np.ndarray:
@@ -53,7 +65,7 @@ class FeatureStore:
         return np.asarray(self.array[start : start + self.lengths[row_index]], dtype=np.float32)
 
 
-def batches(rows, tokenizer, batch_size: int, shuffle: bool = True, seed: int = 0, store=None):
+def batches(rows, tokenizer, batch_size: int, shuffle: bool = True, seed: int = 0, stores=None):
     """Yields (features, feature_lengths, labels, label_lengths) as padded arrays."""
     ordered = sorted(rows, key=lambda r: r["duration"])
     groups = [ordered[i : i + batch_size] for i in range(0, len(ordered), batch_size)]
@@ -61,7 +73,10 @@ def batches(rows, tokenizer, batch_size: int, shuffle: bool = True, seed: int = 
         np.random.default_rng(seed).shuffle(groups)
 
     for group in groups:
-        feats = [store[row["index"]] if store else features_for(row) for row in group]
+        feats = [
+            stores[row["subset"]][row["index"]] if stores else features_for(row)
+            for row in group
+        ]
         labels = [tokenizer.encode(row["text"]) for row in group]
         if any(len(l) == 0 for l in labels):
             continue

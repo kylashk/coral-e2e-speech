@@ -17,7 +17,7 @@ import tensorflow as tf
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from coral_speech.configs import ALL
-from coral_speech.data import FeatureStore, batches, load_manifest
+from coral_speech.data import batches, load_manifest, open_stores
 from coral_speech.beam import decode_batch
 from coral_speech.decode import greedy, word_error_rate
 from coral_speech.lm import NgramLM
@@ -58,11 +58,11 @@ def main() -> None:
     rows = sorted(load_manifest(args.subset), key=lambda r: r["duration"])
     if args.limit:
         rows = rows[: args.limit]
-    store = FeatureStore(args.subset) if args.precomputed else None
+    stores = open_stores(args.subset) if args.precomputed else None
 
     references, hypotheses = [], []
     for x, frame_lengths, labels, label_lengths in batches(
-        rows, tokenizer, args.batch_size, shuffle=False, store=store
+        rows, tokenizer, args.batch_size, shuffle=False, stores=stores
     ):
         logits, _ = forward(config, weights, tf.constant(x))
         logits = tf.squeeze(logits, axis=1).numpy()
