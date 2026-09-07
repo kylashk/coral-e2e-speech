@@ -47,7 +47,11 @@ def extract(archive: pathlib.Path, subset: str) -> pathlib.Path:
         return target
     print(f"  extracting {archive.name}")
     with tarfile.open(archive) as tar:
-        tar.extractall(ROOT, filter="data")
+        # filter= arrived in Python 3.12 and the Pi runs 3.11.
+        if sys.version_info >= (3, 12):
+            tar.extractall(ROOT, filter="data")
+        else:
+            tar.extractall(ROOT)
     return target
 
 
