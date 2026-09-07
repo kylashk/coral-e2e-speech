@@ -19,6 +19,8 @@ from coral_speech.encoder import (
     init_weights,
     segment_input_channels,
     state_shapes,
+    to_variables,
+    trainable,
 )
 
 OUT_DIR = pathlib.Path("build/encoders")
@@ -115,6 +117,7 @@ def main() -> None:
              "without it the model is calibrated on noise and is valid for timing only",
     )
     parser.add_argument("--calibration-utterances", type=int, default=8)
+    parser.add_argument("--checkpoint", help="trained weights; random weights are used without it")
     args = parser.parse_args()
 
     config = ALL[args.config]
@@ -125,6 +128,13 @@ def main() -> None:
         )
 
     weights = init_weights(config)
+    if args.checkpoint:
+        variables = to_variables(weights)
+        tf.train.Checkpoint(weights=trainable(variables)).restore(
+            args.checkpoint
+        ).expect_partial()
+        weights = variables
+        print(f"restored {args.checkpoint}")
     total = len(config.blocks)
     cut = args.split_after
     segments = [(0, total)] if cut is None else [(0, cut), (cut, total)]

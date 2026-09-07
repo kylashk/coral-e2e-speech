@@ -1,0 +1,26 @@
+downloading https://www.openslr.org/resources/11/librispeech-lm-norm.txt.gz
+  395,236 words, 974,886 n-grams
+  818,995 words, 1,780,364 n-grams
+  1,257,457 words, 2,538,282 n-grams
+  1,710,769 words, 3,254,110 n-grams
+  2,130,471 words, 3,863,116 n-grams
+  2,539,377 words, 4,438,203 n-grams
+  3,018,721 words, 5,070,949 n-grams
+  3,505,203 words, 5,643,870 n-grams
+  3,925,378 words, 6,164,026 n-grams
+  4,353,833 words, 6,679,541 n-grams
+  4,773,508 words, 7,162,659 n-grams
+  5,181,260 words, 7,630,736 n-grams
+  5,607,341 words, 8,117,485 n-grams
+  6,060,082 words, 8,605,317 n-grams
+  6,498,510 words, 9,060,545 n-grams
+  6,910,852 words, 9,482,711 n-grams
+  7,360,131 words, 9,947,217 n-grams
+  7,776,070 words, 10,341,962 n-grams
+  8,190,856 words, 10,770,471 n-grams
+  8,621,071 words, 11,200,634 n-grams
+  9,054,985 words, 11,642,843 n-grams
+  9,467,086 words, 12,049,627 n-grams
+  9,893,391 words, 12,465,335 n-grams
+pruned 12,568,111 -> 3,444,812 n-grams
+build/lm/pieces4.pkl: order 4, 3,444,812 n-grams, 44MB, 10,000,005 words
