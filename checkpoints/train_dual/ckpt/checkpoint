@@ -1,0 +1,8 @@
+model_checkpoint_path: "ckpt-41"
+all_model_checkpoint_paths: "ckpt-39"
+all_model_checkpoint_paths: "ckpt-40"
+all_model_checkpoint_paths: "ckpt-41"
+all_model_checkpoint_timestamps: 1788748286.9185183
+all_model_checkpoint_timestamps: 1788748916.7650647
+all_model_checkpoint_timestamps: 1788748917.6583781
+last_preserved_timestamp: 1788724549.5465689
