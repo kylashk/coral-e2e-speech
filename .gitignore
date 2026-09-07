@@ -9,3 +9,5 @@ build/
 *.tflite
 !tests/fixtures/*.tflite
 !results/*.jsonl
+assets/lm/
+checkpoints/

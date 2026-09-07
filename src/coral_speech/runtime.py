@@ -73,3 +73,34 @@ class StreamingSession:
             for start in range(0, features.shape[2], chunk_frames)
         ]
         return np.concatenate(pieces, axis=2)[:, 0]
+
+
+class StreamingPipeline:
+    """Chains segment models, carrying each one's ring buffers across chunks.
+
+    The encoder is split across two accelerators, so a chunk passes through
+    segment 0 on one device and segment 1 on the other. Each segment owns its
+    own state; only the activation between them crosses the boundary, and it is
+    small because the cut sits after a subsampling stage.
+    """
+
+    def __init__(self, sessions: list["StreamingSession"]):
+        assert sessions, "a pipeline needs at least one segment"
+        self.sessions = sessions
+
+    def reset(self) -> None:
+        for session in self.sessions:
+            session.reset()
+
+    def push(self, chunk: np.ndarray) -> np.ndarray:
+        for session in self.sessions:
+            chunk = session.push(chunk)
+        return chunk
+
+    def transcribe(self, features: np.ndarray, chunk_frames: int) -> np.ndarray:
+        self.reset()
+        pieces = [
+            self.push(features[:, :, start : start + chunk_frames])
+            for start in range(0, features.shape[2], chunk_frames)
+        ]
+        return np.concatenate(pieces, axis=2)[:, 0]
