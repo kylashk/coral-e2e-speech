@@ -86,6 +86,8 @@ def main() -> None:
     empty = sum(1 for h in hypotheses if not h.strip())
     print(f"empty hypotheses: {empty} of {len(hypotheses)}")
 
+    if not args.samples:
+        return
     print(f"\n--- {args.samples} samples ---")
     step = max(1, len(references) // args.samples)
     for i in list(range(0, len(references), step))[: args.samples]:
