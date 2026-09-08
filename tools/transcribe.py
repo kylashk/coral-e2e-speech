@@ -46,6 +46,13 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", action="append", required=True, help="one per segment, in order")
     parser.add_argument("--edgetpu", action="store_true", help="run on the accelerators")
+    parser.add_argument(
+        "--device",
+        action="append",
+        help="accelerator per segment, e.g. usb:0. Defaults to one device per "
+             "segment. Pointing two segments at one device works but swaps "
+             "weights every call, which M0b measured at roughly eight times the cost.",
+    )
     parser.add_argument("--subset", default="dev-clean")
     parser.add_argument("--tokenizer", default="assets/tokenizer/librispeech1023.model")
     parser.add_argument("--lm", default="assets/lm/pieces4.pkl")
@@ -59,7 +66,13 @@ def main() -> None:
     parser.add_argument("--blank", type=int, default=1023)
     args = parser.parse_args()
 
-    devices = [f"usb:{i}" for i in range(len(args.model))] if args.edgetpu else [None] * len(args.model)
+    if not args.edgetpu:
+        devices = [None] * len(args.model)
+    elif args.device:
+        assert len(args.device) == len(args.model), "give one --device per --model"
+        devices = args.device
+    else:
+        devices = [f"usb:{i}" for i in range(len(args.model))]
     pipeline = StreamingPipeline(
         [StreamingSession(make_interpreter(m, d)) for m, d in zip(args.model, devices)]
     )
