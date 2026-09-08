@@ -28,7 +28,7 @@ evidence, and it is checked in under `results/`.
 | M0c | Encoder compiles with no CPU fallback | none | done, see [results/encoder_compilation.md](results/encoder_compilation.md) |
 | M0b | Per-invoke latency and two-device bandwidth | yes | done, see [results/m0b_latency.md](results/m0b_latency.md) |
 | M1 | Streaming keyword spotting, external-state plumbing | yes | not started |
-| M2 | Streaming CTC ASR, open vocabulary | GPU to train, Coral to run | done, [WER](results/m2_wer.md) and [hardware](results/m2_hardware.md) |
+| M2 | Streaming CTC ASR, open vocabulary | GPU to train, Coral to run | done, [100h](results/m2_wer.md), [464h](results/m2_wer_460h.md), [hardware](results/m2_hardware.md) |
 | M3 | Multiband convolutional vocoder | yes | not started |
 
 ## Running it
