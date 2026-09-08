@@ -12,12 +12,35 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
 from coral_speech.compiler_report import parse
 
+ENCODERS = pathlib.Path("build/encoders")
 REPORTS = pathlib.Path("build/encoder_reports")
 OUT = pathlib.Path("results/encoder_compilation.md")
 _INPUT_SIZE = re.compile(r"Input size:\s*(\S+)")
 
 
+def check_fresh() -> None:
+    """Refuses to report on a model older than the export it came from.
+
+    A failed compile leaves the previous run's outputs in place. That happened
+    once already: a freshly trained model was exported, the compile silently
+    failed, and the stale binaries were deployed and measured as if they were
+    the new ones. The word error rate came back identical to the previous model,
+    which was the only clue.
+    """
+    stale = []
+    for source in sorted(ENCODERS.glob("*.tflite")):
+        compiled = REPORTS / f"{source.stem}_edgetpu.tflite"
+        if not compiled.exists():
+            stale.append(f"{source.stem}: never compiled")
+        elif compiled.stat().st_mtime < source.stat().st_mtime:
+            stale.append(f"{source.stem}: compiled output older than the export")
+    if stale:
+        sys.exit("stale compilation:\n  " + "\n  ".join(stale) +
+                 "\nRun tools/compile_encoders.sh and check that it succeeded.")
+
+
 def main() -> None:
+    check_fresh()
     version = (REPORTS / "_version.txt")
     rows = []
     for path in sorted(REPORTS.glob("*.stdout")):
