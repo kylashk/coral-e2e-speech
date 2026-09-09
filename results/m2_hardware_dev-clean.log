@@ -1,0 +1,55 @@
+2 segment(s), edgetpu=True, chunk=8 frames
+  100/2590 utterances, WER so far 0.2054
+  200/2590 utterances, WER so far 0.1853
+  300/2590 utterances, WER so far 0.1862
+  400/2590 utterances, WER so far 0.1716
+  500/2590 utterances, WER so far 0.1723
+  600/2590 utterances, WER so far 0.1665
+  700/2590 utterances, WER so far 0.1638
+  800/2590 utterances, WER so far 0.1655
+  900/2590 utterances, WER so far 0.1623
+  1000/2590 utterances, WER so far 0.1600
+  1100/2590 utterances, WER so far 0.1568
+  1200/2590 utterances, WER so far 0.1565
+  1300/2590 utterances, WER so far 0.1543
+  1400/2590 utterances, WER so far 0.1516
+  1500/2590 utterances, WER so far 0.1502
+  1600/2590 utterances, WER so far 0.1470
+  1700/2590 utterances, WER so far 0.1441
+  1800/2590 utterances, WER so far 0.1431
+  1900/2590 utterances, WER so far 0.1418
+  2000/2590 utterances, WER so far 0.1417
+  2100/2590 utterances, WER so far 0.1427
+  2200/2590 utterances, WER so far 0.1412
+  2300/2590 utterances, WER so far 0.1418
+  2400/2590 utterances, WER so far 0.1417
+  2500/2590 utterances, WER so far 0.1407
+
+dev-clean, 2590 utterances
+  greedy: WER 0.2049 (9,795/47,801 words)
+  beam 16 + 4-gram language model: WER 0.1399 (6,687/47,801 words)
+encoder: 4.63ms per 80ms chunk (real-time factor 0.058)
+
+REF: YES
+                      greedy: YES
+beam 16 + 4-gram language model: YES
+
+REF: COMFORTABLE DEAR
+                      greedy: COMFORTABLE DEAR
+beam 16 + 4-gram language model: COMFORTABLE DE
+
+REF: LECTURES
+                      greedy: LECTURES
+beam 16 + 4-gram language model: ELECTURES
+
+REF: OTTO WINKED AT ME
+                      greedy: I DON' WIN AT ME
+beam 16 + 4-gram language model: I'LL WINKED AT ME
+
+REF: THE TWENTIES
+                      greedy: THE TWENTYIES
+beam 16 + 4-gram language model: THE TWENTY
+
+REF: SHILOH
+                      greedy: SHILO
+beam 16 + 4-gram language model: SHILOH

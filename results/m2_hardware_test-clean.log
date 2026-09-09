@@ -1,0 +1,54 @@
+2 segment(s), edgetpu=True, chunk=8 frames
+  100/2466 utterances, WER so far 0.2100
+  200/2466 utterances, WER so far 0.2115
+  300/2466 utterances, WER so far 0.1979
+  400/2466 utterances, WER so far 0.1857
+  500/2466 utterances, WER so far 0.1867
+  600/2466 utterances, WER so far 0.1801
+  700/2466 utterances, WER so far 0.1775
+  800/2466 utterances, WER so far 0.1749
+  900/2466 utterances, WER so far 0.1751
+  1000/2466 utterances, WER so far 0.1760
+  1100/2466 utterances, WER so far 0.1719
+  1200/2466 utterances, WER so far 0.1695
+  1300/2466 utterances, WER so far 0.1658
+  1400/2466 utterances, WER so far 0.1624
+  1500/2466 utterances, WER so far 0.1597
+  1600/2466 utterances, WER so far 0.1582
+  1700/2466 utterances, WER so far 0.1561
+  1800/2466 utterances, WER so far 0.1548
+  1900/2466 utterances, WER so far 0.1514
+  2000/2466 utterances, WER so far 0.1514
+  2100/2466 utterances, WER so far 0.1486
+  2200/2466 utterances, WER so far 0.1483
+  2300/2466 utterances, WER so far 0.1460
+  2400/2466 utterances, WER so far 0.1445
+
+test-clean, 2466 utterances
+  greedy: WER 0.2111 (9,340/44,240 words)
+  beam 16 + 4-gram language model: WER 0.1432 (6,337/44,240 words)
+encoder: 4.65ms per 80ms chunk (real-time factor 0.058)
+
+REF: A STORY
+                      greedy: A STOR
+beam 16 + 4-gram language model: A STORY
+
+REF: DIRECTION
+                      greedy: DIRECTION
+beam 16 + 4-gram language model: DIRECTION
+
+REF: VERSE TWO
+                      greedy: FIRST TOO
+beam 16 + 4-gram language model: FIRST TO
+
+REF: OH EMIL
+                      greedy: OH A AM MEEL
+beam 16 + 4-gram language model: I AMI
+
+REF: INDEED AH
+                      greedy: INDEED
+beam 16 + 4-gram language model: INDEED
+
+REF: FAREWELL MADAM
+                      greedy: FAREWELL MADAME
+beam 16 + 4-gram language model: FAREWELL MADAME
