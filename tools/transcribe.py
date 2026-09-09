@@ -18,7 +18,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
 from coral_speech.beam import prefix_beam_search
 from coral_speech.data import load_manifest
 from coral_speech.decode import collapse, word_error_rate
-from coral_speech.frontend import log_mel, normalise_features
+from coral_speech.frontend import NORM_HALFLIFE_FRAMES, CausalNormaliser, log_mel, normalise_features
 from coral_speech.lm import NgramLM
 from coral_speech.runtime import StreamingPipeline, StreamingSession
 
@@ -65,6 +65,12 @@ def main() -> None:
     parser.add_argument("--limit", type=int, default=100, help="0 scores the whole subset")
     parser.add_argument("--samples", type=int, default=4)
     parser.add_argument("--blank", type=int, default=1023)
+    parser.add_argument(
+        "--causal-norm",
+        action="store_true",
+        help="normalise features from history alone, as live audio has to",
+    )
+    parser.add_argument("--norm-halflife", type=float, default=NORM_HALFLIFE_FRAMES)
     args = parser.parse_args()
 
     if not args.edgetpu:
@@ -77,7 +83,9 @@ def main() -> None:
     pipeline = StreamingPipeline(
         [StreamingSession(make_interpreter(m, d)) for m, d in zip(args.model, devices)]
     )
-    print(f"{len(args.model)} segment(s), edgetpu={args.edgetpu}, chunk={args.chunk_frames} frames")
+    norm = f"causal, halflife {args.norm_halflife:g} frames" if args.causal_norm else "per utterance"
+    print(f"{len(args.model)} segment(s), edgetpu={args.edgetpu}, "
+          f"chunk={args.chunk_frames} frames, normalisation {norm}")
 
     tokenizer = spm.SentencePieceProcessor(model_file=args.tokenizer)
     lm = None if args.no_lm else NgramLM.load(args.lm)
@@ -91,7 +99,11 @@ def main() -> None:
     for index, row in enumerate(rows, start=1):
         audio, rate = soundfile.read(f"data/librispeech/{row['audio']}", dtype="float32")
         assert rate == 16000
-        features = normalise_features(log_mel(audio)).astype(np.float32)
+        mels = log_mel(audio)
+        features = (
+            CausalNormaliser(args.norm_halflife).push(mels)
+            if args.causal_norm else normalise_features(mels)
+        ).astype(np.float32)
         usable = (features.shape[0] // args.chunk_frames) * args.chunk_frames
         if usable == 0:
             continue

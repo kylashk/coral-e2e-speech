@@ -64,3 +64,41 @@ def log_mel(audio: np.ndarray) -> np.ndarray:
 def normalise_features(features: np.ndarray) -> np.ndarray:
     """Per-utterance mean and variance normalisation."""
     return (features - features.mean(0, keepdims=True)) / (features.std(0, keepdims=True) + 1e-5)
+
+
+NORM_HALFLIFE_FRAMES = 150
+
+
+class CausalNormaliser:
+    """Running mean and variance per mel bin, for audio that has no end yet.
+
+    `normalise_features` needs the whole utterance before it can normalise the
+    first frame, which a microphone cannot provide. This keeps an exponential
+    moving average instead, so frame t is normalised by statistics over frames
+    up to t and nothing later.
+
+    The averages are bias corrected, which is what stops the first frame from
+    being divided by a variance estimated from a single sample. It also makes
+    the initial values irrelevant: the first update replaces them outright.
+    """
+
+    def __init__(self, halflife_frames: float = NORM_HALFLIFE_FRAMES):
+        self.decay = 0.5 ** (1.0 / halflife_frames)
+        self.reset()
+
+    def reset(self) -> None:
+        self.mean = np.zeros(N_MELS, dtype=np.float32)
+        self.square = np.zeros(N_MELS, dtype=np.float32)
+        self.weight = 0.0
+
+    def push(self, frames: np.ndarray) -> np.ndarray:
+        """Normalises (frames, N_MELS) features, carrying state across calls."""
+        out = np.empty_like(frames)
+        for i, frame in enumerate(frames):
+            self.weight = self.weight * self.decay + 1.0
+            rate = 1.0 / self.weight
+            self.mean += rate * (frame - self.mean)
+            self.square += rate * (frame * frame - self.square)
+            variance = np.maximum(self.square - self.mean * self.mean, 0.0)
+            out[i] = (frame - self.mean) / (np.sqrt(variance) + 1e-5)
+        return out
