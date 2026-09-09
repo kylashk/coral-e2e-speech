@@ -32,28 +32,54 @@ def log_softmax(logits: np.ndarray) -> np.ndarray:
     return shifted - np.log(np.exp(shifted).sum(axis=-1, keepdims=True))
 
 
-def prefix_beam_search(
-    logits: np.ndarray,
-    blank: int,
-    beam_width: int = 16,
-    top_k: int = 8,
-    lm=None,
-    alpha: float = 0.0,
-    beta: float = 0.0,
-) -> list[int]:
-    """Decodes one utterance's (time, vocab) logits into a token sequence."""
-    log_probs = log_softmax(logits.astype(np.float64))
+class IncrementalBeamSearch:
+    """Prefix beam search fed frame by frame, so a partial transcript exists.
 
-    # Each prefix carries the probability that it ends in a blank and the
-    # probability that it ends in its final symbol. CTC needs both to know
-    # whether the next identical symbol extends the prefix or repeats it.
-    beams = {(): (0.0, NEG_INF)}
+    A microphone has no end, so the decoder cannot wait for one. This holds the
+    beam between calls and `best()` reads the leading prefix at any point.
 
-    for frame in log_probs:
+    `prefix_beam_search` below is this class run to completion, so there is one
+    implementation rather than a live copy and a batch copy that could drift.
+    """
+
+    def __init__(
+        self,
+        blank: int,
+        beam_width: int = 16,
+        top_k: int = 8,
+        lm=None,
+        alpha: float = 0.0,
+        beta: float = 0.0,
+    ):
+        self.blank = blank
+        self.beam_width = beam_width
+        self.top_k = top_k
+        self.lm = lm
+        self.alpha = alpha
+        self.beta = beta
+        self.reset()
+
+    def reset(self) -> None:
+        # Each prefix carries the probability that it ends in a blank and the
+        # probability that it ends in its final symbol. CTC needs both to know
+        # whether the next identical symbol extends the prefix or repeats it.
+        self.beams = {(): (0.0, NEG_INF)}
+
+    def push(self, logits: np.ndarray) -> None:
+        """Advances over one frame of logits, or a (frames, vocab) block."""
+        for frame in log_softmax(np.atleast_2d(logits).astype(np.float64)):
+            self._advance(frame)
+
+    def best(self) -> list[int]:
+        """The leading prefix so far, which for a finished utterance is the answer."""
+        return list(max(self.beams.items(), key=lambda item: _log_sum_exp(*item[1]))[0])
+
+    def _advance(self, frame: np.ndarray) -> None:
+        top_k, blank = self.top_k, self.blank
         candidates = np.argpartition(frame, -top_k)[-top_k:] if top_k < frame.size else range(frame.size)
         nxt = collections.defaultdict(lambda: (NEG_INF, NEG_INF))
 
-        for prefix, (p_blank, p_symbol) in beams.items():
+        for prefix, (p_blank, p_symbol) in self.beams.items():
             total = _log_sum_exp(p_blank, p_symbol)
             for token in candidates:
                 score = float(frame[token])
@@ -76,23 +102,35 @@ def prefix_beam_search(
                     continue
 
                 extension = prefix + (int(token),)
-                bonus = alpha * lm.score(prefix, int(token)) + beta if lm else 0.0
+                bonus = self.alpha * self.lm.score(prefix, int(token)) + self.beta if self.lm else 0.0
                 blank_prob, symbol_prob = nxt[extension]
                 nxt[extension] = (
                     blank_prob,
                     _log_sum_exp(symbol_prob, extended_from + score + bonus),
                 )
 
-        beams = dict(
+        self.beams = dict(
             sorted(
                 nxt.items(),
                 key=lambda item: _log_sum_exp(*item[1]),
                 reverse=True,
-            )[:beam_width]
+            )[: self.beam_width]
         )
 
-    best = max(beams.items(), key=lambda item: _log_sum_exp(*item[1]))
-    return list(best[0])
+
+def prefix_beam_search(
+    logits: np.ndarray,
+    blank: int,
+    beam_width: int = 16,
+    top_k: int = 8,
+    lm=None,
+    alpha: float = 0.0,
+    beta: float = 0.0,
+) -> list[int]:
+    """Decodes one utterance's (time, vocab) logits into a token sequence."""
+    search = IncrementalBeamSearch(blank, beam_width, top_k, lm, alpha, beta)
+    search.push(logits)
+    return search.best()
 
 
 def decode_batch(logits: np.ndarray, blank: int, lengths=None, **kwargs) -> list[list[int]]:
