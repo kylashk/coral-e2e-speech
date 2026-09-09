@@ -23,6 +23,7 @@ from coral_speech.lm import NgramLM
 from coral_speech.runtime import StreamingPipeline, StreamingSession
 
 EDGETPU_LIB = "libedgetpu.so.1"
+PROGRESS_EVERY = 100
 
 
 def make_interpreter(path: str, device: str | None):
@@ -61,7 +62,7 @@ def main() -> None:
     parser.add_argument("--beta", type=float, default=3.0)
     parser.add_argument("--beam", type=int, default=16)
     parser.add_argument("--chunk-frames", type=int, default=8)
-    parser.add_argument("--limit", type=int, default=100)
+    parser.add_argument("--limit", type=int, default=100, help="0 scores the whole subset")
     parser.add_argument("--samples", type=int, default=4)
     parser.add_argument("--blank", type=int, default=1023)
     args = parser.parse_args()
@@ -80,12 +81,14 @@ def main() -> None:
 
     tokenizer = spm.SentencePieceProcessor(model_file=args.tokenizer)
     lm = None if args.no_lm else NgramLM.load(args.lm)
-    rows = sorted(load_manifest(args.subset), key=lambda r: r["duration"])[: args.limit]
+    rows = sorted(load_manifest(args.subset), key=lambda r: r["duration"])
+    if args.limit:
+        rows = rows[: args.limit]
 
     import soundfile
 
-    references, hypotheses, elapsed, chunks = [], [], 0.0, 0
-    for row in rows:
+    references, greedy_hyps, beam_hyps, elapsed, chunks = [], [], [], 0.0, 0
+    for index, row in enumerate(rows, start=1):
         audio, rate = soundfile.read(f"data/librispeech/{row['audio']}", dtype="float32")
         assert rate == 16000
         features = normalise_features(log_mel(audio)).astype(np.float32)
@@ -99,23 +102,36 @@ def main() -> None:
         elapsed += time.perf_counter() - start
         chunks += usable // args.chunk_frames
 
-        ids = (
-            prefix_beam_search(logits[0], args.blank, beam_width=args.beam,
-                               lm=lm, alpha=args.alpha, beta=args.beta)
-            if args.beam else collapse(logits[0].argmax(-1), args.blank)
-        )
-        hypotheses.append(tokenizer.decode(ids))
+        # Greedy costs one argmax over logits the beam decoder needs anyway, so
+        # a full run reports both decoders for the price of one encoder pass.
+        greedy_hyps.append(tokenizer.decode(collapse(logits[0].argmax(-1), args.blank)))
+        if args.beam:
+            beam_hyps.append(tokenizer.decode(
+                prefix_beam_search(logits[0], args.blank, beam_width=args.beam,
+                                   lm=lm, alpha=args.alpha, beta=args.beta)))
         references.append(row["text"])
 
-    result = word_error_rate(references, hypotheses)
-    print(f"\n{args.subset}: WER {result['wer']:.4f} "
-          f"({result['errors']:,}/{result['words']:,} words, {len(references)} utterances)")
+        if index % PROGRESS_EVERY == 0:
+            running = word_error_rate(references, beam_hyps or greedy_hyps)
+            print(f"  {index}/{len(rows)} utterances, WER so far {running['wer']:.4f}", flush=True)
+
+    decoders = [("greedy", greedy_hyps)]
+    if args.beam:
+        fusion = "" if lm is None else " + 4-gram language model"
+        decoders.append((f"beam {args.beam}{fusion}", beam_hyps))
+
+    print(f"\n{args.subset}, {len(references)} utterances")
+    for name, hypotheses in decoders:
+        result = word_error_rate(references, hypotheses)
+        print(f"  {name}: WER {result['wer']:.4f} "
+              f"({result['errors']:,}/{result['words']:,} words)")
     print(f"encoder: {elapsed / max(chunks, 1) * 1000:.2f}ms per {args.chunk_frames * 10}ms chunk "
           f"(real-time factor {elapsed / max(chunks, 1) / (args.chunk_frames * 0.01):.3f})")
 
     for i in range(min(args.samples, len(references))):
         print(f"\nREF: {references[i]}")
-        print(f"HYP: {hypotheses[i]}")
+        for name, hypotheses in decoders:
+            print(f"{name:>28}: {hypotheses[i]}")
 
 
 if __name__ == "__main__":
