@@ -1,0 +1,47 @@
+2 segment(s), edgetpu=True, chunk=8 frames, normalisation causal, halflife 150 frames, prior assets/norm/logmel_stats.npz
+  100/2590 utterances, WER so far 0.2121
+  200/2590 utterances, WER so far 0.1928
+  300/2590 utterances, WER so far 0.1897
+  400/2590 utterances, WER so far 0.1744
+  500/2590 utterances, WER so far 0.1753
+  600/2590 utterances, WER so far 0.1706
+  700/2590 utterances, WER so far 0.1692
+  800/2590 utterances, WER so far 0.1696
+  900/2590 utterances, WER so far 0.1675
+  1000/2590 utterances, WER so far 0.1660
+  1100/2590 utterances, WER so far 0.1627
+  1200/2590 utterances, WER so far 0.1613
+  1300/2590 utterances, WER so far 0.1603
+  1400/2590 utterances, WER so far 0.1581
+  1500/2590 utterances, WER so far 0.1557
+  1600/2590 utterances, WER so far 0.1523
+  1700/2590 utterances, WER so far 0.1502
+  1800/2590 utterances, WER so far 0.1488
+  1900/2590 utterances, WER so far 0.1467
+  2000/2590 utterances, WER so far 0.1461
+  2100/2590 utterances, WER so far 0.1471
+  2200/2590 utterances, WER so far 0.1458
+  2300/2590 utterances, WER so far 0.1463
+  2400/2590 utterances, WER so far 0.1465
+  2500/2590 utterances, WER so far 0.1461
+
+dev-clean, 2590 utterances
+  greedy: WER 0.2136 (10,211/47,801 words)
+  beam 16 + 4-gram language model: WER 0.1454 (6,952/47,801 words)
+encoder: 4.63ms per 80ms chunk (real-time factor 0.058)
+
+REF: YES
+                      greedy: YES
+beam 16 + 4-gram language model: YES
+
+REF: COMFORTABLE DEAR
+                      greedy: COMFORTABLE DE
+beam 16 + 4-gram language model: COMFORTABLE DE
+
+REF: LECTURES
+                      greedy: ELECTURES
+beam 16 + 4-gram language model: ELECTURES
+
+REF: OTTO WINKED AT ME
+                      greedy: I DON'TIN AT ME
+beam 16 + 4-gram language model: I DON'TINKED AT ME

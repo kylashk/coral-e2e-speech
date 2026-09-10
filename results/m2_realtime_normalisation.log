@@ -1,0 +1,15 @@
+--- hl150_noprior ---
+2 segment(s), edgetpu=True, chunk=8 frames, normalisation causal, halflife 150 frames, prior none
+  greedy: WER 0.2903 (13,879/47,801 words)
+--- hl150_prior ---
+2 segment(s), edgetpu=True, chunk=8 frames, normalisation causal, halflife 150 frames, prior assets/norm/logmel_stats.npz
+  greedy: WER 0.2136 (10,211/47,801 words)
+--- hl400_prior ---
+2 segment(s), edgetpu=True, chunk=8 frames, normalisation causal, halflife 400 frames, prior assets/norm/logmel_stats.npz
+  greedy: WER 0.2165 (10,351/47,801 words)
+--- hl1000_prior ---
+2 segment(s), edgetpu=True, chunk=8 frames, normalisation causal, halflife 1000 frames, prior assets/norm/logmel_stats.npz
+  greedy: WER 0.2245 (10,731/47,801 words)
+--- hl400_noprior ---
+2 segment(s), edgetpu=True, chunk=8 frames, normalisation causal, halflife 400 frames, prior none
+  greedy: WER 0.2878 (13,756/47,801 words)
