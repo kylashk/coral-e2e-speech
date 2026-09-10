@@ -127,6 +127,36 @@
     ]
   },
   {
+    "name": "block_pqmf_synthesis",
+    "input_shape": [
+      1,
+      1,
+      640,
+      4
+    ],
+    "status": "built",
+    "bytes": 1344,
+    "ops": [
+      "TRANSPOSE_CONV"
+    ]
+  },
+  {
+    "name": "block_residual_relu",
+    "input_shape": [
+      1,
+      1,
+      80,
+      128
+    ],
+    "status": "built",
+    "bytes": 317864,
+    "ops": [
+      "ADD",
+      "CONV_2D",
+      "RELU"
+    ]
+  },
+  {
     "name": "block_stft",
     "input_shape": [
       1,
@@ -155,6 +185,60 @@
       "CONV_2D",
       "DEPTHWISE_CONV_2D",
       "PAD"
+    ]
+  },
+  {
+    "name": "block_vocoder_full",
+    "input_shape": [
+      1,
+      1,
+      16,
+      64
+    ],
+    "status": "built",
+    "bytes": 960464,
+    "ops": [
+      "ADD",
+      "CONV_2D",
+      "RELU",
+      "TANH",
+      "TRANSPOSE_CONV"
+    ]
+  },
+  {
+    "name": "block_vocoder_generator",
+    "input_shape": [
+      1,
+      1,
+      16,
+      64
+    ],
+    "status": "built",
+    "bytes": 959824,
+    "ops": [
+      "ADD",
+      "CONV_2D",
+      "RELU",
+      "TANH",
+      "TRANSPOSE_CONV"
+    ]
+  },
+  {
+    "name": "block_vocoder_generator_wide",
+    "input_shape": [
+      1,
+      1,
+      16,
+      64
+    ],
+    "status": "built",
+    "bytes": 3483856,
+    "ops": [
+      "ADD",
+      "CONV_2D",
+      "RELU",
+      "TANH",
+      "TRANSPOSE_CONV"
     ]
   },
   {
@@ -814,6 +898,21 @@
     "status": "built",
     "bytes": 5552,
     "ops": [
+      "TRANSPOSE_CONV"
+    ]
+  },
+  {
+    "name": "transpose_conv_wide",
+    "input_shape": [
+      1,
+      1,
+      16,
+      64
+    ],
+    "status": "built",
+    "bytes": 452568,
+    "ops": [
+      "CONV_2D",
       "TRANSPOSE_CONV"
     ]
   }

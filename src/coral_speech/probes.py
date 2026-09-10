@@ -369,3 +369,91 @@ def _(x):
     y = tf.nn.depthwise_conv2d(y, _const(1, 5, 32, 1), strides=[1, 2, 2, 1], padding="VALID")
     y = tf.nn.conv2d(y, _const(1, 1, 32, 64), strides=1, padding="SAME")
     return tf.nn.relu6(y)
+
+
+# M3 vocoder probes. The transpose_conv probe above is 32 channels producing 128
+# samples, which proves the operation exists and nothing about a generator. A
+# vocoder upsamples 160x from mel frames to samples, so its tensors grow along
+# the time axis at every stage and that is exactly what the compiler may refuse.
+#
+# Geometry: 16 mel frames at a 10ms hop, four subbands at 4kHz, so each subband
+# is upsampled 40x as 5 then 4 then 2, and PQMF synthesis recombines them into
+# 2560 samples of 16kHz audio. LEAKY_RELU is unsupported, so every activation
+# here is ReLU and no published generator can be converted rather than trained.
+
+MEL_CHUNK = (1, 1, 16, 64)
+
+
+def _residual_relu(y, channels: int, seed: int):
+    """Dilated residual stack, the part of a generator that is not upsampling."""
+    for index, dilation in enumerate((1, 3, 9)):
+        h = tf.nn.conv2d(
+            tf.nn.relu(y), _const(1, 3, channels, channels, seed=seed + index),
+            strides=1, padding="SAME", dilations=[1, 1, dilation, 1],
+        )
+        h = tf.nn.conv2d(
+            tf.nn.relu(h), _const(1, 3, channels, channels, seed=seed + 50 + index),
+            strides=1, padding="SAME",
+        )
+        y = y + h
+    return y
+
+
+def _generator(x, base: int):
+    """Mel frames to four subband signals, at `base` channels in the first stage."""
+    y = tf.nn.conv2d(x, _const(1, 7, 64, base, seed=1), strides=1, padding="SAME")
+    for step, (stride, width) in enumerate(((5, base // 2), (4, base // 4), (2, base // 8))):
+        time = MEL_CHUNK[2] * (5, 20, 40)[step]
+        y = tf.nn.conv2d_transpose(
+            tf.nn.relu(y), _const(1, stride * 2, width, y.shape[-1], seed=10 + step),
+            output_shape=(1, 1, time, width), strides=[1, 1, stride, 1],
+        )
+        y = _residual_relu(y, width, seed=100 * (step + 1))
+    return tf.tanh(
+        tf.nn.conv2d(tf.nn.relu(y), _const(1, 7, base // 8, 4, seed=9), strides=1, padding="SAME")
+    )
+
+
+def _pqmf(subbands):
+    """Fixed synthesis filterbank: four 4kHz subbands into one 16kHz signal."""
+    time = subbands.shape[2] * 4
+    return tf.nn.conv2d_transpose(
+        subbands, _const(1, 64, 1, 4, seed=7),
+        output_shape=(1, 1, time, 1), strides=[1, 1, 4, 1],
+    )
+
+
+@probe("transpose_conv_wide", MEL_CHUNK)
+def _(x):
+    """One realistic upsampling stage, 256 channels rather than 32."""
+    y = tf.nn.conv2d(x, _const(1, 7, 64, 256), strides=1, padding="SAME")
+    return tf.nn.conv2d_transpose(
+        y, _const(1, 10, 128, 256), output_shape=(1, 1, 80, 128), strides=[1, 1, 5, 1]
+    )
+
+
+@probe("block_residual_relu", (1, 1, 80, 128))
+def _(x):
+    return _residual_relu(x, 128, seed=0)
+
+
+@probe("block_pqmf_synthesis", (1, 1, 640, 4))
+def _(x):
+    return _pqmf(x)
+
+
+@probe("block_vocoder_generator", MEL_CHUNK)
+def _(x):
+    return _generator(x, 256)
+
+
+@probe("block_vocoder_generator_wide", MEL_CHUNK)
+def _(x):
+    """Four times the parameters, to find where the accelerator stops accepting it."""
+    return _generator(x, 512)
+
+
+@probe("block_vocoder_full", MEL_CHUNK)
+def _(x):
+    """Mel frames to 2560 samples of audio, the whole thing in one graph."""
+    return _pqmf(_generator(x, 256))
