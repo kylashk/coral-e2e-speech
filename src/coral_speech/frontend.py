@@ -67,6 +67,13 @@ def normalise_features(features: np.ndarray) -> np.ndarray:
 
 
 NORM_HALFLIFE_FRAMES = 150
+NORM_STATS = "assets/norm/logmel_stats.npz"
+
+
+def corpus_prior(path: str = NORM_STATS) -> tuple[np.ndarray, np.ndarray]:
+    """Loads the training-corpus mean and variance written by measure_norm_stats.py."""
+    stats = np.load(path)
+    return stats["mean"], stats["variance"]
 
 
 class CausalNormaliser:
@@ -78,18 +85,33 @@ class CausalNormaliser:
     up to t and nothing later.
 
     The averages are bias corrected, which is what stops the first frame from
-    being divided by a variance estimated from a single sample. It also makes
-    the initial values irrelevant: the first update replaces them outright.
+    being divided by a variance estimated from a single sample.
+
+    Pass `prior` to start from the corpus average rather than from nothing. It
+    is entered as though it were one halflife of observation already made, so it
+    decides the opening second and is outweighed by real audio soon after.
     """
 
-    def __init__(self, halflife_frames: float = NORM_HALFLIFE_FRAMES):
+    def __init__(
+        self,
+        halflife_frames: float = NORM_HALFLIFE_FRAMES,
+        prior: tuple[np.ndarray, np.ndarray] | None = None,
+    ):
         self.decay = 0.5 ** (1.0 / halflife_frames)
+        self.prior = prior
+        self.prior_weight = halflife_frames
         self.reset()
 
     def reset(self) -> None:
-        self.mean = np.zeros(N_MELS, dtype=np.float32)
-        self.square = np.zeros(N_MELS, dtype=np.float32)
-        self.weight = 0.0
+        if self.prior is None:
+            self.mean = np.zeros(N_MELS, dtype=np.float32)
+            self.square = np.zeros(N_MELS, dtype=np.float32)
+            self.weight = 0.0
+            return
+        mean, variance = self.prior
+        self.mean = mean.astype(np.float32).copy()
+        self.square = (variance + mean * mean).astype(np.float32)
+        self.weight = self.prior_weight
 
     def push(self, frames: np.ndarray) -> np.ndarray:
         """Normalises (frames, N_MELS) features, carrying state across calls."""

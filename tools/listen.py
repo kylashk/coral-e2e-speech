@@ -19,7 +19,7 @@ import soundfile
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from coral_speech.data import load_manifest
-from coral_speech.frontend import HOP_SAMPLES, SAMPLE_RATE
+from coral_speech.frontend import HOP_SAMPLES, SAMPLE_RATE, corpus_prior
 from coral_speech.lm import NgramLM
 from coral_speech.runtime import StreamingPipeline, StreamingSession
 from coral_speech.stream import LiveTranscriber, paced_blocks
@@ -56,6 +56,7 @@ def main() -> None:
     parser.add_argument("--beam", type=int, default=16, help="0 decodes greedily")
     parser.add_argument("--chunk-frames", type=int, default=8)
     parser.add_argument("--blank", type=int, default=1023)
+    parser.add_argument("--norm-prior", help="corpus statistics from tools/measure_norm_stats.py")
     args = parser.parse_args()
 
     if not args.edgetpu:
@@ -78,6 +79,7 @@ def main() -> None:
         beam_width=args.beam,
         alpha=args.alpha,
         beta=args.beta,
+        prior=corpus_prior(args.norm_prior) if args.norm_prior else None,
     )
 
     audio, reference = source_audio(args)

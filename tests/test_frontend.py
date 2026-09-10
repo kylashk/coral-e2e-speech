@@ -77,3 +77,40 @@ def test_causal_normalisation_starts_at_zero_rather_than_dividing_by_nothing():
     causal = CausalNormaliser().push(_features(4))
     assert np.isfinite(causal).all()
     np.testing.assert_array_equal(causal[0], np.zeros(N_MELS, dtype=np.float32))
+
+
+def _prior() -> tuple[np.ndarray, np.ndarray]:
+    return (
+        np.full(N_MELS, -7.0, dtype=np.float32),
+        np.full(N_MELS, 9.0, dtype=np.float32),
+    )
+
+
+def test_a_prior_normalises_the_very_first_frame():
+    """Without a prior the first frame is 0 by construction and carries nothing."""
+    features = _features(4)
+    seeded = CausalNormaliser(prior=_prior()).push(features)
+    expected = (features[0] + 7.0) / 3.0
+    np.testing.assert_allclose(seeded[0], expected, rtol=0.02, atol=0.02)
+
+
+def test_a_prior_washes_out_given_enough_audio():
+    features = _features(3000)
+    seeded = CausalNormaliser(prior=_prior()).push(features)
+    batch = normalise_features(features)
+    assert np.abs(seeded[-500:] - batch[-500:]).mean() < 0.1
+
+
+def test_a_prior_does_not_break_chunk_invariance():
+    features = _features(400)
+    whole = CausalNormaliser(prior=_prior()).push(features)
+    chunked = CausalNormaliser(prior=_prior())
+    pieces = np.concatenate([chunked.push(features[i : i + 8]) for i in range(0, 400, 8)])
+    np.testing.assert_allclose(whole, pieces, rtol=1e-5, atol=1e-5)
+
+
+def test_reset_restores_the_prior_rather_than_clearing_it():
+    normaliser = CausalNormaliser(prior=_prior())
+    first = normaliser.push(_features(4))
+    normaliser.reset()
+    np.testing.assert_allclose(normaliser.push(_features(4)), first)

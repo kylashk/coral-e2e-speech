@@ -18,7 +18,13 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
 from coral_speech.beam import prefix_beam_search
 from coral_speech.data import load_manifest
 from coral_speech.decode import collapse, word_error_rate
-from coral_speech.frontend import NORM_HALFLIFE_FRAMES, CausalNormaliser, log_mel, normalise_features
+from coral_speech.frontend import (
+    NORM_HALFLIFE_FRAMES,
+    CausalNormaliser,
+    corpus_prior,
+    log_mel,
+    normalise_features,
+)
 from coral_speech.lm import NgramLM
 from coral_speech.runtime import StreamingPipeline, StreamingSession
 
@@ -71,6 +77,7 @@ def main() -> None:
         help="normalise features from history alone, as live audio has to",
     )
     parser.add_argument("--norm-halflife", type=float, default=NORM_HALFLIFE_FRAMES)
+    parser.add_argument("--norm-prior", help="corpus statistics from tools/measure_norm_stats.py")
     args = parser.parse_args()
 
     if not args.edgetpu:
@@ -83,7 +90,11 @@ def main() -> None:
     pipeline = StreamingPipeline(
         [StreamingSession(make_interpreter(m, d)) for m, d in zip(args.model, devices)]
     )
-    norm = f"causal, halflife {args.norm_halflife:g} frames" if args.causal_norm else "per utterance"
+    prior = corpus_prior(args.norm_prior) if args.norm_prior else None
+    norm = (
+        f"causal, halflife {args.norm_halflife:g} frames, prior {args.norm_prior or 'none'}"
+        if args.causal_norm else "per utterance"
+    )
     print(f"{len(args.model)} segment(s), edgetpu={args.edgetpu}, "
           f"chunk={args.chunk_frames} frames, normalisation {norm}")
 
@@ -101,7 +112,7 @@ def main() -> None:
         assert rate == 16000
         mels = log_mel(audio)
         features = (
-            CausalNormaliser(args.norm_halflife).push(mels)
+            CausalNormaliser(args.norm_halflife, prior).push(mels)
             if args.causal_norm else normalise_features(mels)
         ).astype(np.float32)
         usable = (features.shape[0] // args.chunk_frames) * args.chunk_frames

@@ -58,13 +58,13 @@ class LiveTranscriber:
 
     def __init__(self, pipeline, tokenizer, chunk_frames: int, blank: int,
                  lm=None, beam_width: int = 16, alpha: float = 0.0, beta: float = 0.0,
-                 halflife_frames: float = NORM_HALFLIFE_FRAMES):
+                 halflife_frames: float = NORM_HALFLIFE_FRAMES, prior=None):
         self.pipeline = pipeline
         self.tokenizer = tokenizer
         self.chunk_frames = chunk_frames
         self.blank = blank
         self.assembler = FrameAssembler(chunk_frames)
-        self.normaliser = CausalNormaliser(halflife_frames)
+        self.normaliser = CausalNormaliser(halflife_frames, prior)
         self.search = (
             IncrementalBeamSearch(blank, beam_width, lm=lm, alpha=alpha, beta=beta)
             if beam_width else None
