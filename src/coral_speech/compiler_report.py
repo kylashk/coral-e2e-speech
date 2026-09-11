@@ -29,7 +29,13 @@ class Report:
 
     @property
     def unmapped(self) -> list[tuple[str, int, str]]:
-        return [row for row in self.operators if row[2] != MAPPED]
+        """Operations that will run on the host, in a stable order.
+
+        The compiler prints its operator table in a different order between runs,
+        which showed up as spurious changes in results/op_support.md. This is a
+        set of problems rather than a sequence, so sorting it loses nothing.
+        """
+        return sorted(row for row in self.operators if row[2] != MAPPED)
 
 
 def parse(name: str, stdout: str) -> Report:

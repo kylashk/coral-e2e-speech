@@ -2,7 +2,7 @@
 
 Compiler: Edge TPU Compiler version 16.0.384591198
 
-Fully mapped: 41. Partially mapped, so the tail of the model falls to CPU: 4. Nothing mapped: 6. Compiler could not read the model, so the operation is untested: 4.
+Fully mapped: 47. Partially mapped, so the tail of the model falls to CPU: 4. Nothing mapped: 6. Compiler could not read the model, so the operation is untested: 4.
 
 ## Fully mapped
 
@@ -16,8 +16,13 @@ Fully mapped: 41. Partially mapped, so the tail of the model falls to CPU: 4. No
 | `block_attention` | on-chip 7.50KiB, 1 subgraph(s) |
 | `block_causal_separable` | on-chip 3.50KiB, 1 subgraph(s) |
 | `block_mel_magnitude` | on-chip 1.50KiB, 1 subgraph(s) |
+| `block_pqmf_synthesis` | on-chip 1.00KiB, 1 subgraph(s) |
+| `block_residual_relu` | on-chip 294.00KiB, 1 subgraph(s) |
 | `block_stft` | on-chip 16.50KiB, 1 subgraph(s) |
 | `block_subsample` | on-chip 3.50KiB, 1 subgraph(s) |
+| `block_vocoder_full` | on-chip 932.00KiB, 1 subgraph(s) |
+| `block_vocoder_generator` | on-chip 931.00KiB, 1 subgraph(s) |
+| `block_vocoder_generator_wide` | on-chip 3.27MiB, 1 subgraph(s) |
 | `concat` | on-chip 0.00B, 1 subgraph(s) |
 | `conv2d` | on-chip 10.50KiB, 1 subgraph(s) |
 | `conv2d_dilated` | on-chip 6.50KiB, 1 subgraph(s) |
@@ -49,21 +54,22 @@ Fully mapped: 41. Partially mapped, so the tail of the model falls to CPU: 4. No
 | `tanh` | on-chip 0.00B, 1 subgraph(s) |
 | `transpose` | on-chip 13.00KiB, 1 subgraph(s) |
 | `transpose_conv` | on-chip 9.00KiB, 1 subgraph(s) |
+| `transpose_conv_wide` | on-chip 439.00KiB, 1 subgraph(s) |
 
 ## Partially mapped, so the tail of the model falls to CPU
 
 | probe | detail |
 |---|---|
-| `prelu` | `DEQUANTIZE` Operation is working on an unsupported data type; `QUANTIZE` Operation is otherwise supported, but not mapped due to some unspecified limitation; `NEG` Operation is working on an unsupported data type |
+| `prelu` | `DEQUANTIZE` Operation is working on an unsupported data type; `NEG` Operation is working on an unsupported data type; `QUANTIZE` Operation is otherwise supported, but not mapped due to some unspecified limitation |
 | `rsqrt` | `ABS` Operation version not supported |
-| `sqrt` | `ABS` Operation version not supported; `SQRT` Operation is working on an unsupported data type; `DEQUANTIZE` Operation is working on an unsupported data type; `QUANTIZE` Operation is otherwise supported, but not mapped due to some unspecified limitation |
-| `sqrt_bare` | `SQRT` Operation is working on an unsupported data type; `DEQUANTIZE` Operation is working on an unsupported data type; `QUANTIZE` Operation is otherwise supported, but not mapped due to some unspecified limitation |
+| `sqrt` | `ABS` Operation version not supported; `DEQUANTIZE` Operation is working on an unsupported data type; `QUANTIZE` Operation is otherwise supported, but not mapped due to some unspecified limitation; `SQRT` Operation is working on an unsupported data type |
+| `sqrt_bare` | `DEQUANTIZE` Operation is working on an unsupported data type; `QUANTIZE` Operation is otherwise supported, but not mapped due to some unspecified limitation; `SQRT` Operation is working on an unsupported data type |
 
 ## Nothing mapped
 
 | probe | detail |
 |---|---|
-| `elu` | `ELU` Operation is working on an unsupported data type; `QUANTIZE` Operation is otherwise supported, but not mapped due to some unspecified limitation; `DEQUANTIZE` Operation is working on an unsupported data type |
+| `elu` | `DEQUANTIZE` Operation is working on an unsupported data type; `ELU` Operation is working on an unsupported data type; `QUANTIZE` Operation is otherwise supported, but not mapped due to some unspecified limitation |
 | `gather` | `GATHER` Operation not supported |
 | `hard_swish` | `HARD_SWISH` Operation not supported |
 | `leaky_relu` | `LEAKY_RELU` Operation not supported |

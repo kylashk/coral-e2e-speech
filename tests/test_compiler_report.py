@@ -54,7 +54,17 @@ def test_full_mapping():
 def test_partial_mapping_lists_every_unmapped_operator():
     report = parse("layer_norm", PARTIAL)
     assert report.verdict == "partial"
-    assert [row[0] for row in report.unmapped] == ["RSQRT", "MEAN"]
+    assert [row[0] for row in report.unmapped] == ["MEAN", "RSQRT"]
+
+
+def test_unmapped_order_does_not_follow_the_compiler_s_own_order():
+    """The compiler reorders its table between runs, which moved results/op_support.md."""
+    lines = PARTIAL.splitlines()
+    rsqrt = next(i for i, line in enumerate(lines) if line.startswith("RSQRT"))
+    mean = next(i for i, line in enumerate(lines) if line.startswith("MEAN"))
+    lines[rsqrt], lines[mean] = lines[mean], lines[rsqrt]
+
+    assert parse("a", PARTIAL).unmapped == parse("b", "\n".join(lines)).unmapped
 
 
 def test_nothing_mapped_is_distinct_from_partial():
