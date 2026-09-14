@@ -1,7 +1,11 @@
 # ADR 0007: Use both accelerators, and never share one between models
 
-Status: accepted
+Status: accepted, second decision superseded by ADR 0008
 Date: 2026-09-01
+
+> "Never place two models on one accelerator" holds only for models compiled
+> separately. Compiled together, a pair that fits costs the same on one
+> accelerator as on two. See ADR 0008.
 
 ## Context
 
