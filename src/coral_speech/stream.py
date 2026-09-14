@@ -12,6 +12,7 @@ import time
 import numpy as np
 
 from coral_speech.beam import IncrementalBeamSearch
+from coral_speech.companding import expand
 from coral_speech.frontend import (
     HOP_SAMPLES,
     NORM_HALFLIFE_FRAMES,
@@ -20,6 +21,7 @@ from coral_speech.frontend import (
     CausalNormaliser,
     log_mel,
 )
+from coral_speech.synthesis import StreamingSynthesis
 
 
 class FrameAssembler:
@@ -75,14 +77,18 @@ class LiveTranscriber:
     def push(self, block: np.ndarray) -> str:
         """Consumes one audio block and returns the transcript so far."""
         for mels in self.assembler.push(block):
-            features = self.normaliser.push(mels)
-            logits = self.pipeline.push(features.reshape(1, 1, self.chunk_frames, -1))
-            frames = logits[0, 0]
-            if self.search:
-                self.search.push(frames)
-            else:
-                self._extend_greedy(frames)
+            self.push_frames(mels)
         return self.transcript()
+
+    def push_frames(self, mels: np.ndarray) -> None:
+        """Consumes one chunk of log-mel frames, for callers sharing a frontend."""
+        features = self.normaliser.push(mels)
+        logits = self.pipeline.push(features.reshape(1, 1, self.chunk_frames, -1))
+        frames = logits[0, 0]
+        if self.search:
+            self.search.push(frames)
+        else:
+            self._extend_greedy(frames)
 
     def transcript(self) -> str:
         ids = self.search.best() if self.search else self.greedy_ids
@@ -100,6 +106,39 @@ class LiveTranscriber:
             if token != self.previous_token and token != self.blank:
                 self.greedy_ids.append(token)
             self.previous_token = token
+
+
+class LiveVocoder:
+    """Log-mel frames to audio as they arrive, one whole vocoder chunk at a time.
+
+    Frames come from the same frontend the transcriber uses, so the vocoder
+    buffers them until a chunk is complete. It normalises with the corpus prior,
+    a fixed affine map, where the transcriber uses a running estimate; the two
+    models were trained that way.
+    """
+
+    def __init__(self, session, chunk_frames: int, mu: int, prior):
+        mean, variance = prior
+        self.session = session
+        self.chunk_frames = chunk_frames
+        self.mu = mu
+        self.mean, self.std = mean, np.sqrt(variance)
+        self.pending = np.zeros((0, len(mean)), dtype=np.float32)
+        self.synthesiser = StreamingSynthesis()
+
+    def push(self, mels: np.ndarray) -> np.ndarray:
+        """Appends (frames, n_mels) log-mel and returns the audio completed chunks allow.
+
+        Audio runs TAPS // 2 samples late, the delay of causal synthesis.
+        """
+        self.pending = np.concatenate([self.pending, mels])
+        pieces = []
+        while self.pending.shape[0] >= self.chunk_frames:
+            chunk = (self.pending[: self.chunk_frames] - self.mean) / self.std
+            self.pending = self.pending[self.chunk_frames :]
+            companded = self.session.push(chunk[None, None].astype(np.float32))[0, 0]
+            pieces.append(self.synthesiser.push(expand(companded, self.mu) if self.mu else companded))
+        return np.concatenate(pieces) if pieces else np.zeros(0, dtype=np.float32)
 
 
 def paced_blocks(audio: np.ndarray, block_samples: int):

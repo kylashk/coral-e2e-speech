@@ -163,7 +163,7 @@ def test_numpy_synthesis_for_the_pi_matches_the_tensorflow_filterbank():
 
 
 def test_the_pi_host_path_loads_without_tensorflow():
-    modules = "companding, data, frontend, runtime, synthesis"
+    modules = "companding, data, frontend, runtime, stream, synthesis"
     code = (
         f"import sys; from coral_speech import {modules}; "
         "assert 'tensorflow' not in sys.modules, 'tensorflow was imported'"
