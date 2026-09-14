@@ -82,10 +82,45 @@ the next lever if it is worth pulling.
 - Clip limits are written beside each export as `.clip.json`, and the graph gains
   a `MINIMUM` and a `MAXIMUM` at every tap point.
 
+## Training to the end made INT8 worse
+
+The μ-law run finished 200,000 steps with a best dev mel distance of 0.607 at
+step 195,000 (`ckpt-221`). Measured the same way as the step 95,000 checkpoint:
+
+| | step 95,000 (`ckpt-107`) | step 195,000 (`ckpt-221`) |
+|---|---|---|
+| float | 0.723 | 0.615 |
+| clipped float | 0.742 | 0.646 |
+| output quantised only | 0.764 | 0.674 |
+| INT8 | **1.038** | 1.136 |
+| INT8 vs float | 13.9dB | 12.0dB |
+
+The output still costs about 0.03. The generator's internal INT8 arithmetic grew
+from about +0.27 to +0.46, in the louder half of frames (0.923 to 0.991) and the
+quieter half (1.153 to 1.282) alike. Longer training made the model more
+sensitive to quantising its activations, so the earlier checkpoint is the better
+one to deploy in INT8, and quantisation-aware training is now the lever that
+matters most.
+
+## On the accelerator
+
+The clipped μ-law export compiles fully: one subgraph, 3.77MiB on-chip, 7KiB
+off-chip, nothing unmapped, with all 32 `MINIMUM` and 32 `MAXIMUM` ops mapped.
+Streaming on one Coral, 300 runs, raw data in `results/m3_latency.jsonl`:
+
+| export | p50 | p99 | real time per 160ms call |
+|---|---|---|---|
+| unclipped | 8.37ms | 8.65ms | 5.2% |
+| clipped, μ-law | 10.38ms | 10.79ms | 6.5% |
+
+Clipping costs 2.0ms per call, 24%, and leaves about 15x headroom. Both are
+above the 2.82ms in `m3_feasibility.md` because that probe carried no state; the
+streaming model moves 37.6KB in and 39.2KB out on every call.
+
 ## Not yet verified
 
-- The trained, clipped μ-law export has not been compiled for the Edge TPU or
-  timed on the accelerators. The added clipping ops map individually, but the
-  whole graph and its latency are unmeasured.
-- Everything above is mel distance and SNR on 16 utterances. Listening is the
-  real test for a vocoder, and no one has formally compared these.
+- Listening. Everything above is mel distance and SNR on 16 utterances, and no
+  one has formally compared these by ear.
+- The Edge TPU's own output. These quality numbers come from the reference
+  interpreter; the accelerator's fixed-point kernels differ slightly, as they did
+  for the encoder, and have not been compared sample for sample here.
