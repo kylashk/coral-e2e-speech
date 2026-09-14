@@ -1,0 +1,8 @@
+restored /root/final_ckpt/ckpt-221
+output scale 0.00781, zero point 0, so full scale spans 256 levels
+
+16 utterances, mel distance to the recording
+                          loud half  quiet half    all
+                   float      0.671       0.621  0.646
+  output resolution only      0.680       0.667  0.674
+               full INT8      0.991       1.282  1.136
