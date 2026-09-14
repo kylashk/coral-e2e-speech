@@ -65,6 +65,24 @@ class FeatureStore:
         return np.asarray(self.array[start : start + self.lengths[row_index]], dtype=np.float32)
 
 
+class AudioStore:
+    """Decoded audio written by tools/precompute_audio.py, memory mapped as int16."""
+
+    def __init__(self, subset: str):
+        index = np.load(ROOT / f"{subset}.audio_index.npz")
+        self.offsets = index["offsets"]
+        self.lengths = index["lengths"]
+        self.array = np.memmap(
+            ROOT / f"{subset}.audio.i16", dtype=np.int16, mode="r", shape=(int(self.offsets[-1]),)
+        )
+
+    def read(self, row_index: int, start: int, count: int) -> np.ndarray:
+        """`count` samples from `start` within one utterance, as float32 in [-1, 1)."""
+        assert start + count <= self.lengths[row_index], "crop runs past the end of the utterance"
+        begin = self.offsets[row_index] + start
+        return self.array[begin : begin + count].astype(np.float32) / 32768.0
+
+
 def batches(rows, tokenizer, batch_size: int, shuffle: bool = True, seed: int = 0, stores=None):
     """Yields (features, feature_lengths, labels, label_lengths) as padded arrays."""
     ordered = sorted(rows, key=lambda r: r["duration"])
