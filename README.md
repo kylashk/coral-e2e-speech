@@ -29,7 +29,7 @@ evidence, and it is checked in under `results/`.
 | M0b | Per-invoke latency and two-device bandwidth | yes | done, see [results/m0b_latency.md](results/m0b_latency.md) |
 | M1 | Streaming keyword spotting, external-state plumbing | yes | dropped, M2 needed the same plumbing and proved it |
 | M2 | Streaming CTC ASR, open vocabulary | GPU to train, Coral to run | done, [100h](results/m2_wer.md), [464h](results/m2_wer_460h.md), [hardware](results/m2_hardware.md), [real time](results/m2_realtime.md) |
-| M3 | Multiband convolutional vocoder | GPU to train, Coral to run | in progress, [feasibility](results/m3_feasibility.md), [budget](results/vocoder_budget.md), [co-residency](results/m3_coresidency.md), [INT8](results/m3_int8.md) |
+| M3 | Multiband convolutional vocoder | GPU to train, Coral to run | in progress, [feasibility](results/m3_feasibility.md), [budget](results/vocoder_budget.md), [co-residency](results/m3_coresidency.md), [INT8](results/m3_int8.md), [on device](results/m3_on_device.md) |
 
 ## Running it
 
