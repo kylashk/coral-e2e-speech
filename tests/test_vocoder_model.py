@@ -6,6 +6,7 @@ would never show up in a training curve, only in what the Pi sounds like.
 """
 
 import pathlib
+import subprocess
 import sys
 
 import numpy as np
@@ -13,8 +14,8 @@ import tensorflow as tf
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
 from coral_speech import pqmf
-from coral_speech.companding import expand_tf
 from coral_speech.encoder import trainable
+from coral_speech.synthesis import StreamingSynthesis
 from coral_speech.frontend import SAMPLE_RATE, log_mel
 from coral_speech.vocoder import (
     VocoderConfig,
@@ -23,7 +24,12 @@ from coral_speech.vocoder import (
     parameter_count,
     zero_states,
 )
-from coral_speech.vocoder_training import crop_losses, log_mel_tf, multi_resolution_stft_loss
+from coral_speech.vocoder_training import (
+    crop_losses,
+    expand_tf,
+    log_mel_tf,
+    multi_resolution_stft_loss,
+)
 
 # Widths 32, 16, 8, 4: same topology as the real model, fast enough for a test.
 TEST_CONFIG = VocoderConfig(base_channels=32)
@@ -143,6 +149,28 @@ def test_streaming_synthesis_needs_every_frame_of_its_history():
     short = stream_synthesis(subbands, pqmf.HISTORY - 1)
     delay = pqmf.TAPS // 2
     assert not np.allclose(short[delay:], centred[:-delay], atol=1e-5)
+
+
+def test_numpy_synthesis_for_the_pi_matches_the_tensorflow_filterbank():
+    """The Pi has no TensorFlow, so its host-side synthesis is a separate implementation."""
+    subbands = np.random.default_rng(18).standard_normal((1, 1, 96, 4)).astype(np.float32)
+    expected = stream_synthesis(subbands, pqmf.HISTORY)
+    synthesiser = StreamingSynthesis()
+    actual = np.concatenate(
+        [synthesiser.push(subbands[0, 0, start : start + 16]) for start in range(0, 96, 16)]
+    )
+    np.testing.assert_allclose(actual, expected, atol=1e-5)
+
+
+def test_the_pi_host_path_loads_without_tensorflow():
+    modules = "companding, data, frontend, runtime, synthesis"
+    code = (
+        f"import sys; from coral_speech import {modules}; "
+        "assert 'tensorflow' not in sys.modules, 'tensorflow was imported'"
+    )
+    src = str(pathlib.Path(__file__).parent.parent / "src")
+    result = subprocess.run([sys.executable, "-c", code], cwd=src, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
 
 
 def test_filterbank_shapes_line_up_with_the_generator():

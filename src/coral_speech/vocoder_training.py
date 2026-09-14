@@ -9,7 +9,6 @@ import numpy as np
 import tensorflow as tf
 
 from coral_speech import pqmf
-from coral_speech.companding import expand_tf
 from coral_speech.frontend import HOP_SAMPLES, N_FFT, WINDOW_SAMPLES, mel_matrix
 from coral_speech.vocoder import forward
 
@@ -20,6 +19,11 @@ SUBBAND = ((384, 30, 150), (683, 60, 300), (171, 10, 60))
 
 _MEL = tf.constant(mel_matrix())
 _HANN = np.hanning(WINDOW_SAMPLES).astype(np.float32)
+
+
+def expand_tf(companded: tf.Tensor, mu: int) -> tf.Tensor:
+    """companding.expand inside the graph, so the loss hears what the host will play."""
+    return tf.sign(companded) * tf.math.expm1(tf.abs(companded) * float(np.log1p(mu))) / mu
 
 
 def log_mel_tf(audio: tf.Tensor) -> tf.Tensor:

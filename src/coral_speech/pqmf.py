@@ -1,46 +1,18 @@
-"""Pseudo-quadrature mirror filterbank: four subbands at a quarter of the rate.
+"""Pseudo-quadrature mirror filterbank in TensorFlow: four subbands at a quarter of the rate.
 
-Cosine-modulated from one Kaiser-windowed prototype, the construction Multi-band
-MelGAN uses through ParallelWaveGAN: 62 taps, cutoff 0.142, beta 9. Analysis turns
-training audio into subband targets. Synthesis turns the generator's subbands
-back into audio, and is a transposed convolution with fixed taps, which is why it
-maps to the accelerator.
+The filter design lives in synthesis.py, which the Pi can import without
+TensorFlow. Analysis turns training audio into subband targets. Synthesis turns
+the generator's subbands back into audio, and is a transposed convolution with
+fixed taps, which is why it maps to the accelerator.
 
 Both directions here are centred, so they add no delay and training can compare
 audio sample for sample. On the device, synthesis has to be causal instead, which
 delays the audio by TAPS // 2 samples, about 2ms, and changes nothing else.
 """
 
-import numpy as np
 import tensorflow as tf
 
-SUBBANDS = 4
-TAPS = 62
-CUTOFF = 0.142
-BETA = 9.0
-# Subband frames of history causal synthesis carries. A filter of TAPS + 1
-# coefficients at stride SUBBANDS is written by 16 frames, one of them current.
-HISTORY = (TAPS + SUBBANDS) // SUBBANDS - 1
-
-
-def filters() -> tuple[np.ndarray, np.ndarray]:
-    """Analysis and synthesis filters, each (SUBBANDS, TAPS + 1)."""
-    n = np.arange(TAPS + 1) - 0.5 * TAPS
-    with np.errstate(invalid="ignore", divide="ignore"):
-        prototype = np.sin(np.pi * CUTOFF * n) / (np.pi * n)
-    prototype[TAPS // 2] = CUTOFF
-    prototype *= np.kaiser(TAPS + 1, BETA)
-
-    def modulated(sign: float) -> np.ndarray:
-        return np.stack([
-            2 * prototype * np.cos(
-                (2 * k + 1) * np.pi / (2 * SUBBANDS) * n + sign * (-1) ** k * np.pi / 4
-            )
-            for k in range(SUBBANDS)
-        ]).astype(np.float32)
-
-    return modulated(1.0), modulated(-1.0)
-
+from coral_speech.synthesis import HISTORY, SUBBANDS, TAPS, filters
 
 _ANALYSIS, _SYNTHESIS = filters()
 

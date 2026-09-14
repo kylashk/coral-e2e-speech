@@ -7,7 +7,8 @@ import numpy as np
 import tensorflow as tf
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
-from coral_speech.companding import compress, expand, expand_tf
+from coral_speech.companding import compress, expand
+from coral_speech.vocoder_training import expand_tf
 
 
 def test_expansion_undoes_compression():
