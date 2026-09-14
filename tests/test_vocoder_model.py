@@ -13,6 +13,7 @@ import tensorflow as tf
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
 from coral_speech import pqmf
+from coral_speech.companding import expand_tf
 from coral_speech.encoder import trainable
 from coral_speech.frontend import SAMPLE_RATE, log_mel
 from coral_speech.vocoder import (
@@ -174,6 +175,22 @@ def test_crop_losses_score_the_audio_that_follows_the_history():
     assert tuple(target.shape) == tuple(generated.shape) == (2, scored)
     np.testing.assert_array_equal(target.numpy(), audio[:, context * 160 : context * 160 + scored])
     assert np.isfinite([float(loss), float(full), float(sub)]).all()
+
+
+def test_a_companded_model_is_scored_after_expansion():
+    """The device emits μ-law subbands; the loss has to hear what the host will play."""
+    config = VocoderConfig(base_channels=32, mu=255)
+    context, segment = 29, 16
+    rng = np.random.default_rng(16)
+    audio = tf.constant(rng.standard_normal((1, (context + segment) * 160 + 240)).astype(np.float32) * 0.1)
+    weights = init_weights(config, seed=17)
+    prior = (tf.zeros(64), tf.ones(64))
+
+    *_, generated = crop_losses(config, weights, audio, context, segment, prior)
+    subbands, _ = forward(config, weights, log_mel_tf(audio)[:, None])
+    expected = pqmf.synthesis(expand_tf(subbands, 255))[:, 0, :, 0]
+    start = context * 160
+    np.testing.assert_allclose(generated.numpy(), expected[:, start : start + generated.shape[1]].numpy(), atol=1e-5)
 
 
 def test_stft_loss_is_zero_for_identical_audio_and_grows_with_error():

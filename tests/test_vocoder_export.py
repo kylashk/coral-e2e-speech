@@ -23,6 +23,13 @@ CONFIG = VocoderConfig(base_channels=32)
 CHUNK = 8
 
 
+def test_a_companded_model_cannot_use_the_in_graph_filterbank():
+    """Synthesis has to follow expansion, and expansion runs on the host."""
+    companded = VocoderConfig(base_channels=32, mu=255)
+    with pytest.raises(AssertionError, match="host"):
+        build(companded, init_weights(companded), CHUNK, "graph")
+
+
 def test_state_shapes_repeat_so_order_cannot_be_checked_by_shape():
     shapes = state_frames(CONFIG)
     assert len(set(shapes)) < len(shapes)

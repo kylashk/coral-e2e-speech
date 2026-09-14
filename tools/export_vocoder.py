@@ -85,6 +85,9 @@ def streaming_steps(config, weights, mels: np.ndarray, chunk_frames: int, mode: 
 
 
 def build(config, weights, chunk_frames: int, mode: str, tap=None):
+    assert not (config.mu and mode == "graph"), (
+        "a companded model has to be synthesised on the host, after expansion"
+    )
     count = len(state_frames(config))
     signature = [tf.TensorSpec((1, 1, chunk_frames, config.n_mels), tf.float32)]
     signature += [tf.TensorSpec((1, 1, f, c), tf.float32) for f, c in state_frames(config)]

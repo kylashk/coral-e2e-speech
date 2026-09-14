@@ -23,6 +23,7 @@ import tensorflow as tf
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from coral_speech import pqmf
+from coral_speech.companding import expand
 from coral_speech.data import ROOT, load_manifest
 from coral_speech.frontend import corpus_prior, log_mel
 from coral_speech.runtime import StreamingSession
@@ -66,7 +67,9 @@ def main() -> None:
     chosen = np.random.default_rng(0).choice(len(rows), args.utterances, replace=False)
 
     def synthesise(subbands):
-        return pqmf.synthesis(tf.constant(subbands)).numpy()[0, 0, :, 0]
+        if config.mu:
+            subbands = expand(subbands, config.mu)
+        return pqmf.synthesis(tf.constant(subbands.astype(np.float32))).numpy()[0, 0, :, 0]
 
     totals = {"float": [], "output resolution only": [], "full INT8": []}
     for index in chosen:

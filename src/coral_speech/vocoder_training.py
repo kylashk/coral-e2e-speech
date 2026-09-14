@@ -9,6 +9,7 @@ import numpy as np
 import tensorflow as tf
 
 from coral_speech import pqmf
+from coral_speech.companding import expand_tf
 from coral_speech.frontend import HOP_SAMPLES, N_FFT, WINDOW_SAMPLES, mel_matrix
 from coral_speech.vocoder import forward
 
@@ -66,6 +67,8 @@ def crop_losses(config, weights, audio, context: int, segment: int, prior):
     mean, std = prior
     per_frame = HOP_SAMPLES // config.subbands
     subbands, _ = forward(config, weights, ((log_mel_tf(audio) - mean) / std)[:, None])
+    if config.mu:
+        subbands = expand_tf(subbands, config.mu)
 
     span = (context + segment) * HOP_SAMPLES
     target = audio[:, :span]

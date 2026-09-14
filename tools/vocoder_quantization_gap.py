@@ -22,6 +22,7 @@ import tensorflow as tf
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from coral_speech import pqmf
+from coral_speech.companding import expand
 from coral_speech.data import ROOT, load_manifest
 from coral_speech.frontend import SAMPLE_RATE, corpus_prior, log_mel
 from coral_speech.runtime import StreamingSession
@@ -29,14 +30,15 @@ from coral_speech.vocoder import ALL
 from export_vocoder import MODES, clipping_tap, load_weights, streaming_steps, utterance_mels
 
 
-def to_audio(output: np.ndarray, mode: str) -> np.ndarray:
+def to_audio(output: np.ndarray, mode: str, mu: int) -> np.ndarray:
     """Concatenated chunk outputs as 16kHz audio aligned with the recording.
 
     The in-graph filterbank is causal and TAPS // 2 samples late. The host runs
-    the centred filterbank, which is not.
+    the centred filterbank, which is not, after expanding companded output.
     """
     if mode == "host":
-        return pqmf.synthesis(tf.constant(output)).numpy()[0, 0, :, 0]
+        subbands = (expand(output, mu) if mu else output).astype(np.float32)
+        return pqmf.synthesis(tf.constant(subbands)).numpy()[0, 0, :, 0]
     return output[0, 0, pqmf.TAPS // 2 :, 0]
 
 
@@ -81,14 +83,14 @@ def main() -> None:
 
     def float_audio_of(mels, float_tap):
         steps = streaming_steps(config, weights, mels, args.chunk_frames, args.pqmf, float_tap)
-        return to_audio(np.concatenate([o for _, o in steps], axis=2), args.pqmf)
+        return to_audio(np.concatenate([o for _, o in steps], axis=2), args.pqmf, config.mu)
 
     records = []
     for position, index in enumerate(chosen):
         row = rows[index]
         mels, recording = utterance_mels(ROOT / row["audio"], prior, args.chunk_frames)
         float_audio = float_audio_of(mels, None)
-        int8_audio = to_audio(session.transcribe(mels, args.chunk_frames)[:, None], args.pqmf)
+        int8_audio = to_audio(session.transcribe(mels, args.chunk_frames)[:, None], args.pqmf, config.mu)
         recording = recording[: float_audio.size]
 
         record = {

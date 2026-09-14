@@ -47,6 +47,9 @@ class VocoderConfig:
     subbands: int = 4
     n_mels: int = 64
     pqmf_taps: int = 63
+    # 0 means the tanh output is the subbands. Otherwise it is μ-law companded
+    # subbands, expanded on the host; see companding.py.
+    mu: int = 0
 
     def width(self, stage: int) -> int:
         """Channel width entering `stage`, counting the prologue as stage 0."""
@@ -283,4 +286,8 @@ SMALL = VocoderConfig(base_channels=256)
 WIDE = VocoderConfig(base_channels=512)
 SINGLE_BAND = VocoderConfig(base_channels=256, upsample=(8, 5, 4), subbands=1)
 
-ALL = {"small": SMALL, "wide": WIDE, "single_band": SINGLE_BAND}
+# Same weights as WIDE, so it resumes from a WIDE checkpoint. Its output is read
+# as μ-law companded, which is what keeps quiet audio intact through 8 bits.
+WIDE_MULAW = VocoderConfig(base_channels=512, mu=255)
+
+ALL = {"small": SMALL, "wide": WIDE, "wide_mulaw": WIDE_MULAW, "single_band": SINGLE_BAND}
