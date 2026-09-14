@@ -1,0 +1,2 @@
+{"model": "wide_chunk16_pqmf-graph.tflite", "checkpoint": "/root/int8_ckpt/ckpt-18", "pqmf": "graph", "utterances": 16, "float_vs_recording_mel": 0.8587, "int8_vs_recording_mel": 2.366, "int8_vs_float_mel": 2.1432, "int8_vs_float_snr_db": 7.7094}
+{"model": "wide_chunk16_pqmf-host.tflite", "checkpoint": "/root/int8_ckpt/ckpt-18", "pqmf": "host", "utterances": 16, "float_vs_recording_mel": 0.8587, "int8_vs_recording_mel": 2.2016, "int8_vs_float_mel": 1.9417, "int8_vs_float_snr_db": 7.8396}
