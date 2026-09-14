@@ -128,7 +128,9 @@ def main() -> None:
         return loss, full_loss, sub_loss, mel_distance, target, generated
 
     log = (out / "log.jsonl").open("a")
-    started, window = time.time(), []
+    # Rate counts only steps this process ran; a resumed run otherwise reports
+    # every restored step as if it had taken no time.
+    started, started_at, window = time.time(), int(step_counter), []
     best, since_best = float("inf"), 0
 
     while int(step_counter) < args.steps:
@@ -142,7 +144,7 @@ def main() -> None:
 
         if current % 50 == 0:
             losses = np.mean(window, axis=0)
-            rate = current / max(time.time() - started, 1e-9)
+            rate = (current - started_at) / max(time.time() - started, 1e-9)
             record = {"step": current, "loss": round(float(losses[0]), 4),
                       "full": round(float(losses[1]), 4), "sub": round(float(losses[2]), 4),
                       "grad_norm": round(float(norm), 3), "steps_per_s": round(rate, 2)}
