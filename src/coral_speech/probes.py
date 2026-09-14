@@ -434,6 +434,119 @@ def _pqmf(subbands):
     )
 
 
+# Text-to-mel probes. The acoustic model reads phonemes, which the accelerator
+# cannot look up (GATHER is unmapped), so the host sends one-hot vectors and a
+# 1x1 convolution is the embedding. Durations expand tokens into frames on the
+# host for the same reason. Lengths are padded to fixed maxima with a mask,
+# because every shape has to be static.
+
+MAX_TOKENS = 256
+MAX_FRAMES = 1024
+SYMBOLS = 80
+
+
+def _separable_block(y, channels: int, dilation: int, seed: int):
+    """Non-causal dilated separable residual block, SpeedySpeech-shaped."""
+    h = tf.nn.depthwise_conv2d(
+        tf.nn.relu(y), _const(1, 5, channels, 1, seed=seed),
+        strides=[1, 1, 1, 1], padding="SAME", dilations=[dilation, dilation],
+    )
+    h = tf.nn.conv2d(tf.nn.relu(h), _const(1, 1, channels, channels, seed=seed + 1), strides=1, padding="SAME")
+    return y + h
+
+
+def _token_mask(length: int, used: int):
+    mask = np.zeros((1, 1, length, 1), dtype=np.float32)
+    mask[:, :, :used] = 1.0
+    return tf.constant(mask)
+
+
+@probe("tts_onehot_embedding", (1, 1, MAX_TOKENS, SYMBOLS))
+def _(x):
+    return tf.nn.conv2d(x, _const(1, 1, SYMBOLS, 256), strides=1, padding="SAME")
+
+
+@probe("tts_masked_encoder", (1, 1, MAX_TOKENS, SYMBOLS))
+def _(x):
+    """Embedding, dilated separable blocks, and the padding masked out after each."""
+    mask = _token_mask(MAX_TOKENS, 180)
+    y = tf.nn.conv2d(x, _const(1, 1, SYMBOLS, 256), strides=1, padding="SAME") * mask
+    for index, dilation in enumerate((1, 2, 4, 1, 2, 4)):
+        y = _separable_block(y, 256, dilation, seed=10 * index) * mask
+    return y
+
+
+@probe("tts_duration_head", (1, 1, MAX_TOKENS, 256))
+def _(x):
+    y = tf.nn.relu(tf.nn.conv2d(x, _const(1, 3, 256, 256), strides=1, padding="SAME"))
+    y = tf.nn.relu(tf.nn.conv2d(y, _const(1, 3, 256, 256, seed=1), strides=1, padding="SAME"))
+    return tf.nn.conv2d(y, _const(1, 1, 256, 1, seed=2), strides=1, padding="SAME")
+
+
+@probe("tts_decoder_separable", (1, 1, MAX_FRAMES, 256))
+def _(x):
+    """A whole sentence of frames in one call: 1024 frames is 10.24 seconds."""
+    y = x
+    for index, dilation in enumerate((1, 2, 4, 8, 1, 2, 4, 8)):
+        y = _separable_block(y, 256, dilation, seed=100 + 10 * index)
+    return tf.nn.conv2d(tf.nn.relu(y), _const(1, 1, 256, 64, seed=3), strides=1, padding="SAME")
+
+
+@probe("tts_decoder_full", (1, 1, MAX_FRAMES, 256))
+def _(x):
+    """Full kernel-5 convolutions instead of separable ones, to find where size bites."""
+    y = x
+    for index, dilation in enumerate((1, 2, 4, 8)):
+        h = tf.nn.conv2d(
+            tf.nn.relu(y), _const(1, 5, 256, 256, seed=200 + index),
+            strides=1, padding="SAME", dilations=[1, 1, dilation, 1],
+        )
+        y = y + h
+    return tf.nn.conv2d(tf.nn.relu(y), _const(1, 1, 256, 64, seed=4), strides=1, padding="SAME")
+
+
+# Tensor size sweep. The 256-token encoder mapped and the 1024-frame decoder
+# mapped nothing, with every op "not mapped due to some unspecified limitation".
+# These separate a limit on the time axis from a limit on element count: some
+# pairs share an element count at different widths, others a width at different
+# element counts.
+
+def _pointwise_probe(frames: int, channels: int):
+    def fn(x):
+        return tf.nn.relu(tf.nn.conv2d(x, _const(1, 1, channels, channels), strides=1, padding="SAME"))
+
+    probe(f"size_t{frames}_c{channels}", (1, 1, frames, channels))(fn)
+
+
+for _frames, _channels in ((256, 256), (512, 256), (768, 256), (1024, 64), (1024, 128), (2048, 32), (4096, 16)):
+    _pointwise_probe(_frames, _channels)
+
+# 65,536 elements mapped at every width and 131,072 failed with "large
+# activation tensors". 65,536 is 2**16, so these sit just either side of it.
+for _frames, _channels in ((16384, 4), (16385, 4), (257, 255), (257, 256), (300, 256)):
+    _pointwise_probe(_frames, _channels)
+
+# That was not a plain element count: 257x255 fails every time while 257x256 and
+# 300x256 map every time. Rather than reverse-engineer the rule, these bracket the
+# shapes a chunked decoder would actually use.
+for _frames, _channels in ((384, 256), (448, 256), (512, 128), (768, 128)):
+    _pointwise_probe(_frames, _channels)
+
+
+def _decoder_chunk_probe(frames: int, channels: int):
+    def fn(x):
+        y = x
+        for index, dilation in enumerate((1, 2, 4, 8)):
+            y = _separable_block(y, channels, dilation, seed=300 + 10 * index)
+        return tf.nn.conv2d(tf.nn.relu(y), _const(1, 1, channels, 64, seed=5), strides=1, padding="SAME")
+
+    probe(f"tts_decoder_chunk_t{frames}_c{channels}", (1, 1, frames, channels))(fn)
+
+
+for _frames, _channels in ((256, 256), (320, 192), (512, 128)):
+    _decoder_chunk_probe(_frames, _channels)
+
+
 @probe("transpose_conv_wide", MEL_CHUNK)
 def _(x):
     """One realistic upsampling stage, 256 channels rather than 32."""

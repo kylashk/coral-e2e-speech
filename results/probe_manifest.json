@@ -767,6 +767,230 @@
     ]
   },
   {
+    "name": "size_t1024_c128",
+    "input_shape": [
+      1,
+      1,
+      1024,
+      128
+    ],
+    "status": "built",
+    "bytes": 21056,
+    "ops": [
+      "CONV_2D"
+    ]
+  },
+  {
+    "name": "size_t1024_c64",
+    "input_shape": [
+      1,
+      1,
+      1024,
+      64
+    ],
+    "status": "built",
+    "bytes": 6976,
+    "ops": [
+      "CONV_2D"
+    ]
+  },
+  {
+    "name": "size_t16384_c4",
+    "input_shape": [
+      1,
+      1,
+      16384,
+      4
+    ],
+    "status": "built",
+    "bytes": 1216,
+    "ops": [
+      "CONV_2D"
+    ]
+  },
+  {
+    "name": "size_t16385_c4",
+    "input_shape": [
+      1,
+      1,
+      16385,
+      4
+    ],
+    "status": "built",
+    "bytes": 1216,
+    "ops": [
+      "CONV_2D"
+    ]
+  },
+  {
+    "name": "size_t2048_c32",
+    "input_shape": [
+      1,
+      1,
+      2048,
+      32
+    ],
+    "status": "built",
+    "bytes": 3008,
+    "ops": [
+      "CONV_2D"
+    ]
+  },
+  {
+    "name": "size_t256_c256",
+    "input_shape": [
+      1,
+      1,
+      256,
+      256
+    ],
+    "status": "built",
+    "bytes": 73792,
+    "ops": [
+      "CONV_2D"
+    ]
+  },
+  {
+    "name": "size_t257_c255",
+    "input_shape": [
+      1,
+      1,
+      257,
+      255
+    ],
+    "status": "built",
+    "bytes": 73240,
+    "ops": [
+      "CONV_2D"
+    ]
+  },
+  {
+    "name": "size_t257_c256",
+    "input_shape": [
+      1,
+      1,
+      257,
+      256
+    ],
+    "status": "built",
+    "bytes": 73792,
+    "ops": [
+      "CONV_2D"
+    ]
+  },
+  {
+    "name": "size_t300_c256",
+    "input_shape": [
+      1,
+      1,
+      300,
+      256
+    ],
+    "status": "built",
+    "bytes": 73792,
+    "ops": [
+      "CONV_2D"
+    ]
+  },
+  {
+    "name": "size_t384_c256",
+    "input_shape": [
+      1,
+      1,
+      384,
+      256
+    ],
+    "status": "built",
+    "bytes": 73792,
+    "ops": [
+      "CONV_2D"
+    ]
+  },
+  {
+    "name": "size_t4096_c16",
+    "input_shape": [
+      1,
+      1,
+      4096,
+      16
+    ],
+    "status": "built",
+    "bytes": 1792,
+    "ops": [
+      "CONV_2D"
+    ]
+  },
+  {
+    "name": "size_t448_c256",
+    "input_shape": [
+      1,
+      1,
+      448,
+      256
+    ],
+    "status": "built",
+    "bytes": 73792,
+    "ops": [
+      "CONV_2D"
+    ]
+  },
+  {
+    "name": "size_t512_c128",
+    "input_shape": [
+      1,
+      1,
+      512,
+      128
+    ],
+    "status": "built",
+    "bytes": 21056,
+    "ops": [
+      "CONV_2D"
+    ]
+  },
+  {
+    "name": "size_t512_c256",
+    "input_shape": [
+      1,
+      1,
+      512,
+      256
+    ],
+    "status": "built",
+    "bytes": 73792,
+    "ops": [
+      "CONV_2D"
+    ]
+  },
+  {
+    "name": "size_t768_c128",
+    "input_shape": [
+      1,
+      1,
+      768,
+      128
+    ],
+    "status": "built",
+    "bytes": 21056,
+    "ops": [
+      "CONV_2D"
+    ]
+  },
+  {
+    "name": "size_t768_c256",
+    "input_shape": [
+      1,
+      1,
+      768,
+      256
+    ],
+    "status": "built",
+    "bytes": 73792,
+    "ops": [
+      "CONV_2D"
+    ]
+  },
+  {
     "name": "softmax_last_axis",
     "input_shape": [
       1,
@@ -943,6 +1167,136 @@
     "ops": [
       "CONV_2D",
       "TRANSPOSE_CONV"
+    ]
+  },
+  {
+    "name": "tts_decoder_chunk_t256_c256",
+    "input_shape": [
+      1,
+      1,
+      256,
+      256
+    ],
+    "status": "built",
+    "bytes": 341216,
+    "ops": [
+      "ADD",
+      "CONV_2D",
+      "DEPTHWISE_CONV_2D",
+      "RELU"
+    ]
+  },
+  {
+    "name": "tts_decoder_chunk_t320_c192",
+    "input_shape": [
+      1,
+      1,
+      320,
+      192
+    ],
+    "status": "built",
+    "bytes": 208608,
+    "ops": [
+      "ADD",
+      "CONV_2D",
+      "DEPTHWISE_CONV_2D",
+      "RELU"
+    ]
+  },
+  {
+    "name": "tts_decoder_chunk_t512_c128",
+    "input_shape": [
+      1,
+      1,
+      512,
+      128
+    ],
+    "status": "built",
+    "bytes": 108768,
+    "ops": [
+      "ADD",
+      "CONV_2D",
+      "DEPTHWISE_CONV_2D",
+      "RELU"
+    ]
+  },
+  {
+    "name": "tts_decoder_full",
+    "input_shape": [
+      1,
+      1,
+      1024,
+      256
+    ],
+    "status": "built",
+    "bytes": 1358416,
+    "ops": [
+      "ADD",
+      "CONV_2D",
+      "RELU"
+    ]
+  },
+  {
+    "name": "tts_decoder_separable",
+    "input_shape": [
+      1,
+      1,
+      1024,
+      256
+    ],
+    "status": "built",
+    "bytes": 661960,
+    "ops": [
+      "ADD",
+      "CONV_2D",
+      "DEPTHWISE_CONV_2D",
+      "RELU"
+    ]
+  },
+  {
+    "name": "tts_duration_head",
+    "input_shape": [
+      1,
+      1,
+      256,
+      256
+    ],
+    "status": "built",
+    "bytes": 408688,
+    "ops": [
+      "CONV_2D"
+    ]
+  },
+  {
+    "name": "tts_masked_encoder",
+    "input_shape": [
+      1,
+      1,
+      256,
+      80
+    ],
+    "status": "built",
+    "bytes": 511560,
+    "ops": [
+      "ADD",
+      "CONV_2D",
+      "DEPTHWISE_CONV_2D",
+      "MUL",
+      "RELU"
+    ]
+  },
+  {
+    "name": "tts_onehot_embedding",
+    "input_shape": [
+      1,
+      1,
+      256,
+      80
+    ],
+    "status": "built",
+    "bytes": 28728,
+    "ops": [
+      "CONV_2D"
     ]
   }
 ]

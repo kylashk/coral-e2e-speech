@@ -2,7 +2,7 @@
 
 Compiler: Edge TPU Compiler version 16.0.384591198
 
-Fully mapped: 49. Partially mapped, so the tail of the model falls to CPU: 4. Nothing mapped: 6. Compiler could not read the model, so the operation is untested: 4.
+Fully mapped: 64. Partially mapped, so the tail of the model falls to CPU: 4. Nothing mapped: 9. Compiler could not read the model, so the operation is untested: 4. Compiler refused the model: 6.
 
 ## Fully mapped
 
@@ -47,6 +47,15 @@ Fully mapped: 49. Partially mapped, so the tail of the model falls to CPU: 4. No
 | `relu6` | on-chip 0.00B, 1 subgraph(s) |
 | `reshape` | on-chip 0.00B, 1 subgraph(s) |
 | `rsqrt_bare` | on-chip 0.00B, 1 subgraph(s) |
+| `size_t1024_c64` | on-chip 4.50KiB, 1 subgraph(s) |
+| `size_t16384_c4` | on-chip 256.00B, 1 subgraph(s) |
+| `size_t16385_c4` | on-chip 256.00B, 1 subgraph(s) |
+| `size_t2048_c32` | on-chip 2.50KiB, 1 subgraph(s) |
+| `size_t256_c256` | on-chip 66.00KiB, 1 subgraph(s) |
+| `size_t257_c256` | on-chip 66.00KiB, 1 subgraph(s) |
+| `size_t300_c256` | on-chip 66.00KiB, 1 subgraph(s) |
+| `size_t4096_c16` | on-chip 1.50KiB, 1 subgraph(s) |
+| `size_t512_c128` | on-chip 17.00KiB, 1 subgraph(s) |
 | `softmax_last_axis` | on-chip 0.00B, 1 subgraph(s) |
 | `softmax_time_axis` | on-chip 38.00KiB, 1 subgraph(s) |
 | `space_to_depth` | on-chip 16.50KiB, 1 subgraph(s) |
@@ -57,6 +66,12 @@ Fully mapped: 49. Partially mapped, so the tail of the model falls to CPU: 4. No
 | `transpose` | on-chip 13.00KiB, 1 subgraph(s) |
 | `transpose_conv` | on-chip 9.00KiB, 1 subgraph(s) |
 | `transpose_conv_wide` | on-chip 439.00KiB, 1 subgraph(s) |
+| `tts_decoder_chunk_t256_c256` | on-chip 308.50KiB, 1 subgraph(s) |
+| `tts_decoder_chunk_t320_c192` | on-chip 183.50KiB, 1 subgraph(s) |
+| `tts_decoder_chunk_t512_c128` | on-chip 90.50KiB, 1 subgraph(s) |
+| `tts_duration_head` | on-chip 389.00KiB, 1 subgraph(s) |
+| `tts_masked_encoder` | on-chip 460.00KiB, 1 subgraph(s) |
+| `tts_onehot_embedding` | on-chip 22.00KiB, 1 subgraph(s) |
 
 ## Partially mapped, so the tail of the model falls to CPU
 
@@ -77,6 +92,9 @@ Fully mapped: 49. Partially mapped, so the tail of the model falls to CPU: 4. No
 | `leaky_relu` | `LEAKY_RELU` Operation not supported |
 | `resize_bilinear` | `RESIZE_BILINEAR` Operation is otherwise supported, but not mapped due to some unspecified limitation |
 | `resize_nearest` | `RESIZE_NEAREST_NEIGHBOR` Operation is otherwise supported, but not mapped due to some unspecified limitation |
+| `size_t768_c256` | `CONV_2D` Operation is otherwise supported, but not mapped due to some unspecified limitation |
+| `tts_decoder_full` | `ADD` Operation is otherwise supported, but not mapped due to some unspecified limitation; `CONV_2D` Operation is otherwise supported, but not mapped due to some unspecified limitation; `RELU` Operation is otherwise supported, but not mapped due to some unspecified limitation |
+| `tts_decoder_separable` | `ADD` Operation is otherwise supported, but not mapped due to some unspecified limitation; `CONV_2D` Operation is otherwise supported, but not mapped due to some unspecified limitation; `DEPTHWISE_CONV_2D` Operation is otherwise supported, but not mapped due to some unspecified limitation; `RELU` Operation is otherwise supported, but not mapped due to some unspecified limitation |
 
 ## Compiler could not read the model, so the operation is untested
 
@@ -86,3 +104,14 @@ Fully mapped: 49. Partially mapped, so the tail of the model falls to CPU: 4. No
 | `gelu` | ERROR: Op builtin_code out of range: 150. Are you using old TFLite binary with newer model? |
 | `log` | ERROR: Didn't find op for builtin opcode 'LOG' version '2'. An older version of this builtin might be supported. Are you using an old TFLite binary with a newer model? |
 | `log_bare` | ERROR: Didn't find op for builtin opcode 'LOG' version '2'. An older version of this builtin might be supported. Are you using an old TFLite binary with a newer model? |
+
+## Compiler refused the model
+
+| probe | detail |
+|---|---|
+| `size_t1024_c128` | Compilation failed: Compilation failed due to large activation tensors in model. |
+| `size_t257_c255` | Compilation failed: Compilation failed due to large activation tensors in model. |
+| `size_t384_c256` | Compilation failed: Compilation failed due to large activation tensors in model. |
+| `size_t448_c256` | Compilation failed: Compilation failed due to large activation tensors in model. |
+| `size_t512_c256` | Compilation failed: Compilation failed due to large activation tensors in model. |
+| `size_t768_c128` | Compilation failed: Compilation failed due to large activation tensors in model. |
