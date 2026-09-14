@@ -2,7 +2,7 @@
 
 Compiler: Edge TPU Compiler version 16.0.384591198
 
-Fully mapped: 47. Partially mapped, so the tail of the model falls to CPU: 4. Nothing mapped: 6. Compiler could not read the model, so the operation is untested: 4.
+Fully mapped: 49. Partially mapped, so the tail of the model falls to CPU: 4. Nothing mapped: 6. Compiler could not read the model, so the operation is untested: 4.
 
 ## Fully mapped
 
@@ -23,6 +23,7 @@ Fully mapped: 47. Partially mapped, so the tail of the model falls to CPU: 4. No
 | `block_vocoder_full` | on-chip 1.04MiB, 1 subgraph(s) |
 | `block_vocoder_generator` | on-chip 1.04MiB, 1 subgraph(s) |
 | `block_vocoder_generator_wide` | on-chip 3.76MiB, 1 subgraph(s) |
+| `clip_by_value` | on-chip 0.00B, 1 subgraph(s) |
 | `concat` | on-chip 0.00B, 1 subgraph(s) |
 | `conv2d` | on-chip 10.50KiB, 1 subgraph(s) |
 | `conv2d_dilated` | on-chip 6.50KiB, 1 subgraph(s) |
@@ -38,6 +39,7 @@ Fully mapped: 47. Partially mapped, so the tail of the model falls to CPU: 4. No
 | `max_pool` | on-chip 0.00B, 1 subgraph(s) |
 | `maximum` | on-chip 0.00B, 1 subgraph(s) |
 | `mean_time` | on-chip 0.00B, 1 subgraph(s) |
+| `minimum` | on-chip 0.00B, 1 subgraph(s) |
 | `mul` | on-chip 0.00B, 1 subgraph(s) |
 | `pad_causal` | on-chip 0.00B, 1 subgraph(s) |
 | `pointwise_conv2d` | on-chip 2.50KiB, 1 subgraph(s) |

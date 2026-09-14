@@ -26,7 +26,7 @@ from coral_speech.data import ROOT, load_manifest
 from coral_speech.frontend import SAMPLE_RATE, corpus_prior, log_mel
 from coral_speech.runtime import StreamingSession
 from coral_speech.vocoder import ALL
-from export_vocoder import MODES, load_weights, streaming_steps, utterance_mels
+from export_vocoder import MODES, clipping_tap, load_weights, streaming_steps, utterance_mels
 
 
 def to_audio(output: np.ndarray, mode: str) -> np.ndarray:
@@ -73,18 +73,22 @@ def main() -> None:
     session = StreamingSession(tf.lite.Interpreter(model_path=args.model))
     out = pathlib.Path(args.out) / pathlib.Path(args.model).stem
     out.mkdir(parents=True, exist_ok=True)
+    # A clipped export changes the float model too. Its limits sit beside it, and
+    # the clipped float model is reported separately, so the cost of clipping and
+    # the cost of INT8 do not blur into one number.
+    limits_path = pathlib.Path(args.model).with_suffix(".clip.json")
+    tap = clipping_tap(json.loads(limits_path.read_text())) if limits_path.exists() else None
+
+    def float_audio_of(mels, float_tap):
+        steps = streaming_steps(config, weights, mels, args.chunk_frames, args.pqmf, float_tap)
+        return to_audio(np.concatenate([o for _, o in steps], axis=2), args.pqmf)
 
     records = []
     for position, index in enumerate(chosen):
         row = rows[index]
         mels, recording = utterance_mels(ROOT / row["audio"], prior, args.chunk_frames)
-        float_out = np.concatenate(
-            [o for _, o in streaming_steps(config, weights, mels, args.chunk_frames, args.pqmf)],
-            axis=2,
-        )
-        int8_out = session.transcribe(mels, args.chunk_frames)[:, None]
-        float_audio = to_audio(float_out, args.pqmf)
-        int8_audio = to_audio(int8_out, args.pqmf)
+        float_audio = float_audio_of(mels, None)
+        int8_audio = to_audio(session.transcribe(mels, args.chunk_frames)[:, None], args.pqmf)
         recording = recording[: float_audio.size]
 
         record = {
@@ -94,14 +98,18 @@ def main() -> None:
             "int8_vs_float_mel": mel_distance(float_audio, int8_audio),
             "int8_vs_float_snr_db": snr_db(float_audio, int8_audio),
         }
+        audios = [("recording", recording), ("float", float_audio), ("int8", int8_audio)]
+        if tap:
+            clipped_audio = float_audio_of(mels, tap)
+            record["clipped_float_vs_recording_mel"] = mel_distance(recording, clipped_audio)
+            record["clipped_float_vs_float_snr_db"] = snr_db(float_audio, clipped_audio)
+            audios.append(("float_clipped", clipped_audio))
         records.append(record)
-        print(f"  {position + 1:>2}/{len(chosen)}  float {record['float_vs_recording_mel']:.3f}  "
-              f"int8 {record['int8_vs_recording_mel']:.3f}  "
-              f"int8 vs float {record['int8_vs_float_mel']:.3f} mel, "
-              f"{record['int8_vs_float_snr_db']:.1f}dB", flush=True)
+        print(f"  {position + 1:>2}/{len(chosen)}  "
+              + "  ".join(f"{k} {v:.3f}" for k, v in record.items() if k != "utterance"), flush=True)
 
         if position < args.samples:
-            for name, audio in (("recording", recording), ("float", float_audio), ("int8", int8_audio)):
+            for name, audio in audios:
                 soundfile.write(out / f"{position}_{name}.wav", audio, SAMPLE_RATE)
 
     summary = {

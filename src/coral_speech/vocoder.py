@@ -233,15 +233,20 @@ def _causal_upsample(x, weight, bias, left, factor: int):
     return y[:, :, factor : frames * factor, :] + bias, buffered[:, :, -1:, :]
 
 
-def forward(config: VocoderConfig, weights: dict, mels, states: list | None = None):
+def forward(config: VocoderConfig, weights: dict, mels, states: list | None = None, tap=None):
     """Mel frames to subband audio. Pass states to stream; omit them for a segment.
 
     `mels` is (batch, 1, frames, n_mels) and the result is (batch, 1, frames * 40,
     subbands) after tanh. PQMF synthesis is not included: training applies it
     separately and export folds it into the graph.
 
+    `tap(tensor, name)` is called at every point whose range INT8 has to cover,
+    and its result replaces the tensor. A recording tap measures those ranges; a
+    clipping tap bounds them. Without one the graph is unchanged.
+
     Returns (subbands, new_states).
     """
+    tap = tap or (lambda x, name: x)
     frames = state_frames(config)
     if states is None:
         # tf.shape so training traces a dynamic batch, as the encoder does.
@@ -255,17 +260,20 @@ def forward(config: VocoderConfig, weights: dict, mels, states: list | None = No
         new_states.append(state)
         return y
 
-    x = conv(mels, weights["prologue"], weights["prologue_bias"], 1)
-    for factor, stage in zip(config.upsample, weights["stages"]):
+    x = tap(conv(mels, weights["prologue"], weights["prologue_bias"], 1), "prologue")
+    for stage_index, (factor, stage) in enumerate(zip(config.upsample, weights["stages"])):
         x, state = _causal_upsample(
             tf.nn.relu(x), stage["upsample"], stage["upsample_bias"], states[len(new_states)], factor
         )
         new_states.append(state)
-        for dilation, unit in zip(config.dilations, stage["units"]):
-            h = conv(tf.nn.relu(x), unit["dilated"], unit["dilated_bias"], dilation)
+        x = tap(x, f"stage{stage_index}/upsample")
+        for unit_index, (dilation, unit) in enumerate(zip(config.dilations, stage["units"])):
+            name = f"stage{stage_index}/unit{unit_index}"
+            h = tap(conv(tf.nn.relu(x), unit["dilated"], unit["dilated_bias"], dilation), f"{name}/dilated")
             h = tf.nn.conv2d(tf.nn.relu(h), unit["pointwise"], strides=1, padding="VALID")
-            x = x + h + unit["pointwise_bias"]
-    x = conv(tf.nn.relu(x), weights["epilogue"], weights["epilogue_bias"], 1)
+            h = tap(h + unit["pointwise_bias"], f"{name}/pointwise")
+            x = tap(x + h, f"{name}/sum")
+    x = tap(conv(tf.nn.relu(x), weights["epilogue"], weights["epilogue_bias"], 1), "epilogue")
     return tf.tanh(x), new_states
 
 

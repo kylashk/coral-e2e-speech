@@ -242,6 +242,21 @@
     ]
   },
   {
+    "name": "clip_by_value",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 1256,
+    "ops": [
+      "MAXIMUM",
+      "MINIMUM"
+    ]
+  },
+  {
     "name": "concat",
     "input_shape": [
       1,
@@ -573,6 +588,20 @@
     "bytes": 936,
     "ops": [
       "MEAN"
+    ]
+  },
+  {
+    "name": "minimum",
+    "input_shape": [
+      1,
+      1,
+      64,
+      32
+    ],
+    "status": "built",
+    "bytes": 2984,
+    "ops": [
+      "MINIMUM"
     ]
   },
   {

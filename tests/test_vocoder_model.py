@@ -55,6 +55,46 @@ def test_streaming_in_chunks_matches_the_whole_segment():
     np.testing.assert_allclose(whole.numpy(), tf.concat(pieces, axis=2).numpy(), atol=1e-5)
 
 
+def test_every_point_int8_must_cover_is_offered_to_the_tap_in_order():
+    names = []
+
+    def record(x, name):
+        names.append(name)
+        return x
+
+    forward(TEST_CONFIG, init_weights(TEST_CONFIG), mels(8, seed=11), tap=record)
+    expected = ["prologue"]
+    for stage in range(len(TEST_CONFIG.upsample)):
+        expected.append(f"stage{stage}/upsample")
+        for unit in range(len(TEST_CONFIG.dilations)):
+            expected += [f"stage{stage}/unit{unit}/{part}" for part in ("dilated", "pointwise", "sum")]
+    expected.append("epilogue")
+    assert names == expected
+
+
+def test_a_tap_that_changes_nothing_changes_nothing():
+    weights, features = init_weights(TEST_CONFIG, seed=14), mels(16, seed=15)
+    plain, _ = forward(TEST_CONFIG, weights, features)
+    tapped, _ = forward(TEST_CONFIG, weights, features, tap=lambda x, name: x)
+    np.testing.assert_array_equal(plain.numpy(), tapped.numpy())
+
+
+def test_a_clipping_tap_bounds_the_output_and_still_streams_exactly():
+    limit = 0.5
+
+    def clip(x, name):
+        return tf.clip_by_value(x, -limit, limit)
+
+    weights, features = init_weights(TEST_CONFIG, seed=12), mels(24, seed=13)
+    whole, _ = forward(TEST_CONFIG, weights, features, tap=clip)
+    states, pieces = zero_states(TEST_CONFIG), []
+    for start in range(0, 24, 8):
+        piece, states = forward(TEST_CONFIG, weights, features[:, :, start : start + 8], states, tap=clip)
+        pieces.append(piece)
+    np.testing.assert_allclose(whole.numpy(), tf.concat(pieces, axis=2).numpy(), atol=1e-5)
+    assert np.abs(whole.numpy()).max() <= np.tanh(limit) + 1e-6
+
+
 def test_a_later_mel_frame_cannot_change_earlier_audio():
     weights = init_weights(TEST_CONFIG, seed=3)
     features = mels(20, seed=4)

@@ -8,12 +8,15 @@ encoder.
 --pqmf chooses where the filterbank runs. With `graph`, the output is 16kHz audio
 from a causal synthesis filter inside the model, TAPS // 2 samples late. With
 `host`, the output is the four subbands and the host runs synthesis in float.
-The feasibility measurements put the filterbank in the graph on latency, but an
-INT8 audio output has 256 levels, and the INT8 comparison has to show whether
-that costs more than the 0.3ms it saves.
+
+--clip-percentile bounds every point INT8 has to cover at that percentile of its
+absolute value, measured on the calibration audio. The first stage's residual
+stream reaches 150 while its 99.9th percentile is about 32, so without clipping
+its INT8 step is about one unit against a median of 8.
 """
 
 import argparse
+import json
 import pathlib
 import sys
 
@@ -32,6 +35,7 @@ from export_encoder import convert, random_representative
 
 OUT_DIR = pathlib.Path("build/vocoders")
 MODES = ("graph", "host")
+BINS = np.logspace(-6, 5, 441)
 
 
 def load_weights(config, checkpoint: str | None):
@@ -57,7 +61,7 @@ def utterance_mels(path, prior, chunk_frames: int):
     return mels[:frames].reshape(1, 1, frames, -1).astype(np.float32), audio
 
 
-def streaming_steps(config, weights, mels: np.ndarray, chunk_frames: int, mode: str):
+def streaming_steps(config, weights, mels: np.ndarray, chunk_frames: int, mode: str, tap=None):
     """Runs the float streaming model chunk by chunk, yielding (inputs, output).
 
     The inputs are exactly what the exported model receives, which makes them the
@@ -71,7 +75,7 @@ def streaming_steps(config, weights, mels: np.ndarray, chunk_frames: int, mode: 
     for start in range(0, mels.shape[2], chunk_frames):
         chunk = tf.constant(mels[:, :, start : start + chunk_frames])
         inputs = [chunk.numpy(), *[s.numpy() for s in states]]
-        subbands, generator_states = forward(config, weights, chunk, states[:count])
+        subbands, generator_states = forward(config, weights, chunk, states[:count], tap=tap)
         if mode == "graph":
             output, filter_state = pqmf.synthesis_streaming(subbands, states[count])
             states = [*generator_states, filter_state]
@@ -80,7 +84,7 @@ def streaming_steps(config, weights, mels: np.ndarray, chunk_frames: int, mode: 
         yield inputs, output.numpy()
 
 
-def build(config, weights, chunk_frames: int, mode: str):
+def build(config, weights, chunk_frames: int, mode: str, tap=None):
     count = len(state_frames(config))
     signature = [tf.TensorSpec((1, 1, chunk_frames, config.n_mels), tf.float32)]
     signature += [tf.TensorSpec((1, 1, f, c), tf.float32) for f, c in state_frames(config)]
@@ -89,7 +93,7 @@ def build(config, weights, chunk_frames: int, mode: str):
 
     @tf.function(input_signature=signature)
     def streaming(mels, *states):
-        subbands, new_states = forward(config, weights, mels, list(states[:count]))
+        subbands, new_states = forward(config, weights, mels, list(states[:count]), tap=tap)
         if mode == "host":
             return [subbands, *new_states]
         audio, filter_state = pqmf.synthesis_streaming(subbands, states[count])
@@ -98,7 +102,7 @@ def build(config, weights, chunk_frames: int, mode: str):
     return streaming.get_concrete_function(), signature
 
 
-def calibration(config, weights, subset: str, utterances: int, chunk_frames: int, mode: str):
+def calibration(config, weights, subset: str, utterances: int, chunk_frames: int, mode: str, tap=None):
     """Real streaming inputs from training audio, never from the set being evaluated."""
     rows = load_manifest(subset)
     chosen = np.random.default_rng(0).choice(len(rows), utterances, replace=False)
@@ -107,10 +111,35 @@ def calibration(config, weights, subset: str, utterances: int, chunk_frames: int
     def generate():
         for index in chosen:
             mels, _ = utterance_mels(ROOT / rows[index]["audio"], prior, chunk_frames)
-            for inputs, _ in streaming_steps(config, weights, mels, chunk_frames, mode):
+            for inputs, _ in streaming_steps(config, weights, mels, chunk_frames, mode, tap):
                 yield inputs
 
     return generate
+
+
+def measure_clip_limits(config, weights, subset, utterances, chunk_frames, percentile) -> dict:
+    """The absolute value at `percentile` for every tap point, streaming training audio."""
+    histograms = {}
+
+    def record(x, name):
+        counts = histograms.setdefault(name, np.zeros(len(BINS) + 1, dtype=np.int64))
+        counts += np.bincount(np.searchsorted(BINS, np.abs(x.numpy()).ravel()), minlength=len(BINS) + 1)
+        return x
+
+    for _ in calibration(config, weights, subset, utterances, chunk_frames, "host", record)():
+        pass
+    limits = {}
+    for name, counts in histograms.items():
+        position = np.searchsorted(np.cumsum(counts), percentile / 100 * counts.sum())
+        limits[name] = float(BINS[min(position, len(BINS) - 1)])
+    return limits
+
+
+def clipping_tap(limits: dict):
+    def clip(x, name):
+        return tf.clip_by_value(x, -limits[name], limits[name])
+
+    return clip
 
 
 def main() -> None:
@@ -125,22 +154,35 @@ def main() -> None:
              "on noise and is valid for timing only",
     )
     parser.add_argument("--calibration-utterances", type=int, default=8)
+    parser.add_argument("--clip-percentile", type=float, help="e.g. 99.9; measured on --calibrate audio")
     args = parser.parse_args()
 
     config = ALL[args.config]
     config.check()
     weights = load_weights(config, args.checkpoint)
-    concrete, signature = build(config, weights, args.chunk_frames, args.pqmf)
+
+    tap, limits, suffix = None, None, ""
+    if args.clip_percentile:
+        assert args.calibrate, "clip limits are measured on the calibration audio"
+        limits = measure_clip_limits(config, weights, args.calibrate, args.calibration_utterances,
+                                     args.chunk_frames, args.clip_percentile)
+        tap, suffix = clipping_tap(limits), f"_clip{args.clip_percentile:g}"
+        widest = sorted(limits.items(), key=lambda item: -item[1])[:5]
+        print("widest clip limits: " + ", ".join(f"{name} {value:.1f}" for name, value in widest))
+
+    concrete, signature = build(config, weights, args.chunk_frames, args.pqmf, tap)
     representative = (
         calibration(config, weights, args.calibrate, args.calibration_utterances,
-                    args.chunk_frames, args.pqmf)
+                    args.chunk_frames, args.pqmf, tap)
         if args.calibrate else random_representative(signature)
     )
     model = convert(concrete, signature, representative)
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    path = OUT_DIR / f"{args.config}_chunk{args.chunk_frames}_pqmf-{args.pqmf}.tflite"
+    path = OUT_DIR / f"{args.config}_chunk{args.chunk_frames}_pqmf-{args.pqmf}{suffix}.tflite"
     path.write_bytes(model)
+    if limits:
+        path.with_suffix(".clip.json").write_text(json.dumps(limits, indent=2) + "\n")
     interpreter = tf.lite.Interpreter(model_content=model)
     ops = sorted({d["op_name"] for d in interpreter._get_ops_details()})
     print(f"{path}  {len(model) / 1024 / 1024:.2f}MiB")

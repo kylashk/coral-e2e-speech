@@ -28,15 +28,20 @@ def test_state_shapes_repeat_so_order_cannot_be_checked_by_shape():
     assert len(set(shapes)) < len(shapes)
 
 
+def clip_everything(x, name):
+    return tf.clip_by_value(x, -0.5, 0.5)
+
+
 @pytest.mark.parametrize("mode", ["graph", "host"])
-def test_float_tflite_streams_exactly_like_tensorflow(mode):
+@pytest.mark.parametrize("tap", [None, clip_everything])
+def test_float_tflite_streams_exactly_like_tensorflow(mode, tap):
     weights = init_weights(CONFIG, seed=4)
     mels = np.random.default_rng(10).standard_normal((1, 1, 32, 64)).astype(np.float32)
     expected = np.concatenate(
-        [out for _, out in streaming_steps(CONFIG, weights, mels, CHUNK, mode)], axis=2
+        [out for _, out in streaming_steps(CONFIG, weights, mels, CHUNK, mode, tap)], axis=2
     )
 
-    concrete, _ = build(CONFIG, weights, CHUNK, mode)
+    concrete, _ = build(CONFIG, weights, CHUNK, mode, tap)
     model = tf.lite.TFLiteConverter.from_concrete_functions([concrete]).convert()
     actual = StreamingSession(tf.lite.Interpreter(model_content=model)).transcribe(mels, CHUNK)
     np.testing.assert_allclose(actual[:, None], expected, atol=1e-4)

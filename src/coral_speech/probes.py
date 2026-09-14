@@ -221,6 +221,17 @@ def _(x):
     return tf.maximum(x, _const(*SHAPE))
 
 
+@probe("minimum")
+def _(x):
+    return tf.minimum(x, _const(*SHAPE))
+
+
+@probe("clip_by_value")
+def _(x):
+    """Range clipping for INT8, as the M3 vocoder applies it to its residual stream."""
+    return tf.clip_by_value(x, -0.5, 0.5)
+
+
 @probe("sum_time")
 def _(x):
     return tf.reduce_sum(x, axis=2, keepdims=True)
