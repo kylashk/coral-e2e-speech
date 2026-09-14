@@ -1,0 +1,6 @@
+output scale 0.00781, zero point 0, so full scale spans 256 levels
+
+16 utterances, mel distance to the recording
+                          loud half  quiet half    all
+                   float      0.839       0.889  0.864
+  output resolution only      1.325       2.598  1.961
