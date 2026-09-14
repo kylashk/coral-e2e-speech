@@ -1,0 +1,1 @@
+{"model": "wide_mulaw_step95k_chunk16_pqmf-host_clip99.9_edgetpu.tflite", "utterances": 16, "edgetpu_vs_recording_mel": 1.1183, "chunks": 773, "invoke_p50_ms": 10.3, "chunk_p50_ms": 10.82, "chunk_p99_ms": 11.3, "chunk_max_ms": 29.95, "budget_ms": 160.0, "missed_deadline": 0}

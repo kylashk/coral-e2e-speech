@@ -1,0 +1,1 @@
+{"input": "sustained", "seconds": 248.4, "blocks": 3105, "missed_deadline": 0, "block_p50_ms": 16.28, "block_p99_ms": 22.0, "block_max_ms": 40.84, "block_with_vocoder_p50_ms": 20.05, "block_without_vocoder_p50_ms": 8.48, "lateness_max_ms": 0.14, "budget_ms": 80.0, "resynthesis_vs_input_mel": 1.1047, "wer": 0.1886}
