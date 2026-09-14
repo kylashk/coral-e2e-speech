@@ -15,6 +15,7 @@ from coral_speech.vocoder import (
     HOP_SAMPLES,
     SMALL,
     VocoderConfig,
+    history_frames,
     macs_per_sample,
     parameter_count,
     state_bytes,
@@ -63,16 +64,26 @@ def test_subbands_cut_the_arithmetic():
 
 
 def test_state_covers_every_layer_that_needs_history():
-    """Transposed and dilated convolutions carry history; pointwise ones do not."""
+    """Transposed and dilated convolutions carry history; pointwise ones do not.
+
+    The filterbank's state is budgeted in state_bytes but is not part of the
+    generator's state list, because training runs the filterbank separately.
+    """
     config = SMALL
     per_stage = 1 + len(config.dilations)
-    assert len(state_frames(config)) == 1 + len(config.upsample) * per_stage + 2
+    assert len(state_frames(config)) == 1 + len(config.upsample) * per_stage + 1
 
 
 def test_dilation_is_what_makes_the_state_large():
     tight = VocoderConfig(dilations=(1, 1, 1))
     spread = VocoderConfig(dilations=(1, 3, 9))
     assert state_bytes(spread) > 2 * state_bytes(tight)
+
+
+def test_history_frames_matches_the_receptive_field_worked_by_hand():
+    # Prologue 2 frames, one transposed input frame, a dilated conv's 2 frames at
+    # twice the rate, and the epilogue's 2 frames at twice the rate.
+    assert history_frames(TINY) == 2 + 1 + 1 + 1
 
 
 def test_macs_are_counted_per_audio_sample_not_per_mel_frame():

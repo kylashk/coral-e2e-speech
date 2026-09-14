@@ -15,9 +15,9 @@ The last column projects the encoder's measured 5.8% of real time by the ratio o
 | model | MACs per audio sample | MMAC/s | vs encoder | projected real time |
 |---|---|---|---|---|
 | ASR encoder `dual_tpu` | | 227 | 1.0x | 5.8% measured |
-| `small` | 36,844 | 590 | 2.60x | 15.1% |
-| `wide` | 145,305 | 2325 | 10.24x | 59.5% |
-| `single_band` | 81,286 | 1301 | 5.73x | 33.3% |
+| `small` | 36,843 | 589 | 2.60x | 15.1% |
+| `wide` | 145,304 | 2325 | 10.24x | 59.5% |
+| `single_band` | 81,285 | 1301 | 5.73x | 33.3% |
 
 ## Where the parameters go
 
