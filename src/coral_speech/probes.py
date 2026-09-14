@@ -385,14 +385,14 @@ MEL_CHUNK = (1, 1, 16, 64)
 
 
 def _residual_relu(y, channels: int, seed: int):
-    """Dilated residual stack, the part of a generator that is not upsampling."""
+    """SEANet residual units: dilated kernel-7 then pointwise, ReLU for ELU."""
     for index, dilation in enumerate((1, 3, 9)):
         h = tf.nn.conv2d(
-            tf.nn.relu(y), _const(1, 3, channels, channels, seed=seed + index),
+            tf.nn.relu(y), _const(1, 7, channels, channels, seed=seed + index),
             strides=1, padding="SAME", dilations=[1, 1, dilation, 1],
         )
         h = tf.nn.conv2d(
-            tf.nn.relu(h), _const(1, 3, channels, channels, seed=seed + 50 + index),
+            tf.nn.relu(h), _const(1, 1, channels, channels, seed=seed + 50 + index),
             strides=1, padding="SAME",
         )
         y = y + h

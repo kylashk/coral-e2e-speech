@@ -31,9 +31,10 @@ def test_parameter_count_matches_the_arithmetic_done_by_hand():
     counts = parameter_count(TINY)
     assert counts["prologue"] == 3 * 4 * 8 + 8
     assert counts["upsample"] == 2 * 2 * 4 * 8 + 4
-    assert counts["residual"] == 2 * (3 * 4 * 4 + 4)
+    # One SEANet residual unit: a dilated kernel-3 conv, then a pointwise conv.
+    assert counts["residual"] == (3 * 4 * 4 + 4) + (4 * 4 + 4)
     assert counts["epilogue"] == 3 * 4 * 2 + 2
-    assert counts["total"] == 366
+    assert counts["total"] == 334
 
 
 def test_every_named_config_produces_the_right_number_of_samples():
@@ -62,9 +63,9 @@ def test_subbands_cut_the_arithmetic():
 
 
 def test_state_covers_every_layer_that_needs_history():
-    """One entry per convolution, plus the transposed convolutions and the filterbank."""
+    """Transposed and dilated convolutions carry history; pointwise ones do not."""
     config = SMALL
-    per_stage = 1 + 2 * len(config.dilations)
+    per_stage = 1 + len(config.dilations)
     assert len(state_frames(config)) == 1 + len(config.upsample) * per_stage + 2
 
 

@@ -6,8 +6,15 @@ signals at 4kHz instead of one signal at 16kHz cuts that to 40, and a fixed PQMF
 synthesis filter recombines them. The filter is a transposed convolution with
 constant taps, so it maps to the accelerator like everything else.
 
-Every activation is ReLU. `LEAKY_RELU` is unsupported by the compiler (see
-results/op_support.md), and published generators use it throughout, so this is
+The generator is shaped as a SEANet decoder, the design SoundStream uses for its
+decoder: each stage is a transposed convolution with kernel twice its stride,
+followed by residual units of a dilated kernel-7 convolution and a pointwise
+convolution at dilations 1, 3 and 9. It replaces an earlier hand-rolled stack of
+paired kernel-3 convolutions with a better-validated design on the same
+operations.
+
+Every activation is ReLU. SEANet uses ELU and most published generators use
+LeakyReLU, and the compiler maps neither (see results/op_support.md), so this is
 trained rather than converted.
 
 This module holds the shape of the model and the arithmetic that decides whether
@@ -32,7 +39,7 @@ class VocoderConfig:
     base_channels: int = 256
     upsample: tuple[int, ...] = (5, 4, 2)
     dilations: tuple[int, ...] = (1, 3, 9)
-    kernel: int = 3
+    kernel: int = 7
     edge_kernel: int = 7
     subbands: int = 4
     n_mels: int = 64
@@ -73,7 +80,7 @@ def parameter_count(config: VocoderConfig) -> dict[str, int]:
         wide, narrow = config.width(stage), config.width(stage + 1)
         counts["upsample"] += 2 * factor * narrow * wide + narrow
         for _ in config.dilations:
-            counts["residual"] += 2 * (config.kernel * narrow * narrow + narrow)
+            counts["residual"] += (config.kernel * narrow * narrow + narrow) + (narrow * narrow + narrow)
 
     final = config.width(len(config.upsample))
     counts["epilogue"] = config.edge_kernel * final * config.subbands + config.subbands
@@ -95,7 +102,6 @@ def state_frames(config: VocoderConfig) -> list[tuple[int, int]]:
         shapes.append((1, wide))
         for dilation in config.dilations:
             shapes.append(((config.kernel - 1) * dilation, narrow))
-            shapes.append((config.kernel - 1, narrow))
 
     final = config.width(len(config.upsample))
     shapes.append((config.edge_kernel - 1, final))
@@ -120,8 +126,8 @@ def macs_per_sample(config: VocoderConfig) -> int:
         wide, narrow = config.width(stage), config.width(stage + 1)
         rate_in, rate_out = config.rate(stage), config.rate(stage + 1)
         total += rate_in * 2 * factor * narrow * wide
-        for dilation in config.dilations:
-            total += 2 * rate_out * config.kernel * narrow * narrow
+        for _ in config.dilations:
+            total += rate_out * (config.kernel + 1) * narrow * narrow
 
     final = config.width(len(config.upsample))
     rate = config.rate(len(config.upsample))

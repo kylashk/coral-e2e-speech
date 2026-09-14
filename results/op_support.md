@@ -17,12 +17,12 @@ Fully mapped: 47. Partially mapped, so the tail of the model falls to CPU: 4. No
 | `block_causal_separable` | on-chip 3.50KiB, 1 subgraph(s) |
 | `block_mel_magnitude` | on-chip 1.50KiB, 1 subgraph(s) |
 | `block_pqmf_synthesis` | on-chip 1.00KiB, 1 subgraph(s) |
-| `block_residual_relu` | on-chip 294.00KiB, 1 subgraph(s) |
+| `block_residual_relu` | on-chip 390.00KiB, 1 subgraph(s) |
 | `block_stft` | on-chip 16.50KiB, 1 subgraph(s) |
 | `block_subsample` | on-chip 3.50KiB, 1 subgraph(s) |
-| `block_vocoder_full` | on-chip 932.00KiB, 1 subgraph(s) |
-| `block_vocoder_generator` | on-chip 931.00KiB, 1 subgraph(s) |
-| `block_vocoder_generator_wide` | on-chip 3.27MiB, 1 subgraph(s) |
+| `block_vocoder_full` | on-chip 1.04MiB, 1 subgraph(s) |
+| `block_vocoder_generator` | on-chip 1.04MiB, 1 subgraph(s) |
+| `block_vocoder_generator_wide` | on-chip 3.76MiB, 1 subgraph(s) |
 | `concat` | on-chip 0.00B, 1 subgraph(s) |
 | `conv2d` | on-chip 10.50KiB, 1 subgraph(s) |
 | `conv2d_dilated` | on-chip 6.50KiB, 1 subgraph(s) |

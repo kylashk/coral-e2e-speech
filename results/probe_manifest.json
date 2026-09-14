@@ -149,7 +149,7 @@
       128
     ],
     "status": "built",
-    "bytes": 317864,
+    "bytes": 416168,
     "ops": [
       "ADD",
       "CONV_2D",
@@ -196,7 +196,7 @@
       64
     ],
     "status": "built",
-    "bytes": 960464,
+    "bytes": 1089488,
     "ops": [
       "ADD",
       "CONV_2D",
@@ -214,7 +214,7 @@
       64
     ],
     "status": "built",
-    "bytes": 959824,
+    "bytes": 1088848,
     "ops": [
       "ADD",
       "CONV_2D",
@@ -232,7 +232,7 @@
       64
     ],
     "status": "built",
-    "bytes": 3483856,
+    "bytes": 3999952,
     "ops": [
       "ADD",
       "CONV_2D",
