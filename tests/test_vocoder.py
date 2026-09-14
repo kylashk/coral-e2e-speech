@@ -74,6 +74,12 @@ def test_state_covers_every_layer_that_needs_history():
     assert len(state_frames(config)) == 1 + len(config.upsample) * per_stage + 1
 
 
+def test_filterbank_history_counts_every_frame_that_still_reaches_the_output():
+    # A 63-tap synthesis filter at stride 4 is written by 16 frames, one of them current.
+    generator = sum(frames * channels for frames, channels in state_frames(SMALL))
+    assert state_bytes(SMALL) - generator == 15 * 4
+
+
 def test_dilation_is_what_makes_the_state_large():
     tight = VocoderConfig(dilations=(1, 1, 1))
     spread = VocoderConfig(dilations=(1, 3, 9))

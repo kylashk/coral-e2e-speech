@@ -18,6 +18,9 @@ SUBBANDS = 4
 TAPS = 62
 CUTOFF = 0.142
 BETA = 9.0
+# Subband frames of history causal synthesis carries. A filter of TAPS + 1
+# coefficients at stride SUBBANDS is written by 16 frames, one of them current.
+HISTORY = (TAPS + SUBBANDS) // SUBBANDS - 1
 
 
 def filters() -> tuple[np.ndarray, np.ndarray]:
@@ -64,3 +67,28 @@ def synthesis(subbands: tf.Tensor) -> tf.Tensor:
         strides=[1, 1, SUBBANDS, 1], padding="VALID",
     )
     return audio[:, :, TAPS // 2 : TAPS // 2 + shape[2] * SUBBANDS, :]
+
+
+def synthesis_streaming(subbands: tf.Tensor, left: tf.Tensor):
+    """Causal synthesis for the device, one chunk at a time.
+
+    `left` holds the previous subband frames, HISTORY of them in practice. Every
+    output sample of the current chunk is written by the current frames and at
+    most HISTORY earlier ones, so prepending them and keeping only the samples the
+    current frames begin makes the result exactly the centred filterbank delayed
+    by TAPS // 2 samples. Returns (audio, next left).
+    """
+    history = left.shape[2]
+    kernel = tf.constant((SUBBANDS * _SYNTHESIS[:, ::-1]).T[None, :, None, :])
+    buffered = tf.concat([left, subbands], axis=2)
+    shape = tf.shape(buffered)
+    length = (shape[2] - 1) * SUBBANDS + TAPS + 1
+    audio = tf.nn.conv2d_transpose(
+        buffered, kernel, tf.stack([shape[0], 1, length, 1]),
+        strides=[1, 1, SUBBANDS, 1], padding="VALID",
+    )
+    start = history * SUBBANDS
+    return (
+        audio[:, :, start : start + tf.shape(subbands)[2] * SUBBANDS, :],
+        buffered[:, :, -history:, :],
+    )

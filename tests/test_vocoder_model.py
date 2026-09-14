@@ -79,6 +79,31 @@ def test_filterbank_analysis_then_synthesis_gives_the_audio_back():
     assert snr > 30, f"reconstruction SNR {snr:.1f}dB"
 
 
+def stream_synthesis(subbands: np.ndarray, history: int) -> np.ndarray:
+    state, pieces = tf.zeros((1, 1, history, 4)), []
+    for start in range(0, subbands.shape[2], 16):
+        audio, state = pqmf.synthesis_streaming(tf.constant(subbands[:, :, start : start + 16]), state)
+        pieces.append(audio.numpy()[0, 0, :, 0])
+    return np.concatenate(pieces)
+
+
+def test_streaming_synthesis_is_the_centred_filterbank_running_late():
+    """The in-graph filterbank must be causal: same audio, TAPS // 2 samples later."""
+    subbands = np.random.default_rng(8).standard_normal((1, 1, 96, 4)).astype(np.float32)
+    centred = pqmf.synthesis(tf.constant(subbands)).numpy()[0, 0, :, 0]
+    streamed = stream_synthesis(subbands, pqmf.HISTORY)
+    delay = pqmf.TAPS // 2
+    np.testing.assert_allclose(streamed[delay:], centred[:-delay], atol=1e-5)
+
+
+def test_streaming_synthesis_needs_every_frame_of_its_history():
+    subbands = np.random.default_rng(9).standard_normal((1, 1, 96, 4)).astype(np.float32)
+    centred = pqmf.synthesis(tf.constant(subbands)).numpy()[0, 0, :, 0]
+    short = stream_synthesis(subbands, pqmf.HISTORY - 1)
+    delay = pqmf.TAPS // 2
+    assert not np.allclose(short[delay:], centred[:-delay], atol=1e-5)
+
+
 def test_filterbank_shapes_line_up_with_the_generator():
     audio = tf.zeros((2, 1, 1600, 1))
     subbands = pqmf.analysis(audio)

@@ -128,7 +128,10 @@ def history_frames(config: VocoderConfig) -> float:
 
 
 def state_bytes(config: VocoderConfig) -> int:
-    filterbank = (config.pqmf_taps // config.subbands - 1) * config.subbands
+    # Frames that still write into the current output: ceil(taps / subbands),
+    # less the current one.
+    history = (config.pqmf_taps + config.subbands - 1) // config.subbands - 1
+    filterbank = history * config.subbands
     return sum(frames * channels for frames, channels in state_frames(config)) + filterbank
 
 
