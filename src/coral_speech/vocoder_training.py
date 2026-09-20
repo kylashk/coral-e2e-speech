@@ -60,6 +60,38 @@ def multi_resolution_stft_loss(target, predicted, resolutions=FULL_BAND):
     return total / len(resolutions)
 
 
+def discriminator_loss(real_logits: list, fake_logits: list) -> tf.Tensor:
+    """Least squares: the discriminator is asked for 1 on recordings and 0 on generations.
+
+    Least squares rather than the log loss, following MelGAN and HiFi-GAN. It
+    keeps giving the generator gradient after the discriminator starts winning,
+    which is when a saturating log loss stops teaching it anything.
+    """
+    real = tf.add_n([tf.reduce_mean(tf.square(logit - 1.0)) for logit in real_logits])
+    fake = tf.add_n([tf.reduce_mean(tf.square(logit)) for logit in fake_logits])
+    return (real + fake) / len(real_logits)
+
+
+def generator_adversarial_loss(fake_logits: list) -> tf.Tensor:
+    """What the generator pays for being recognised: the same distance, aimed at 1."""
+    return tf.add_n([tf.reduce_mean(tf.square(logit - 1.0)) for logit in fake_logits]) / len(fake_logits)
+
+
+def feature_matching_loss(real_features: list, fake_features: list) -> tf.Tensor:
+    """Mean absolute distance between the discriminator's own activations on each.
+
+    The adversarial term alone says only "wrong"; this says where. It is the
+    term that keeps early adversarial training from tearing up audio the STFT
+    losses already had close.
+    """
+    layers = [
+        tf.reduce_mean(tf.abs(real - fake))
+        for real_stack, fake_stack in zip(real_features, fake_features)
+        for real, fake in zip(real_stack, fake_stack)
+    ]
+    return tf.add_n(layers) / len(layers)
+
+
 def crop_losses(config, weights, audio, context: int, segment: int, prior):
     """Losses on the last `segment` mel frames of each crop, `context` frames of history first.
 
