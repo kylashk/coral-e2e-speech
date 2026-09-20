@@ -29,5 +29,13 @@ if [ -z "${RUNPOD_API_KEY:-}" ]; then
   exit 1
 fi
 
+# Older runpodctl keeps its key in a config file rather than reading the
+# environment. Writing it is safe here: the key is already in this pod's own
+# environment, put there by the image.
+[ -f ~/.runpod/config.toml ] || runpodctl config --apiKey "$RUNPOD_API_KEY" > /dev/null
+
 echo "stopping pod $RUNPOD_POD_ID"
-runpodctl pod stop "$RUNPOD_POD_ID"
+# The subcommand order swapped between major versions: 1.x is "stop pod", 2.x
+# is "pod stop". The image shipped 1.14.15 while the documentation describes
+# 2.x, so try both rather than pin to one.
+runpodctl stop pod "$RUNPOD_POD_ID" || runpodctl pod stop "$RUNPOD_POD_ID"

@@ -66,6 +66,29 @@ def test_the_manifest_row_matches_what_load_manifest_expects(tmp_path):
     json.dumps(row)
 
 
+def test_the_dev_split_shares_the_speaker_but_no_utterance(tmp_path, monkeypatch):
+    """Sharing the voice is the point; sharing an utterance would measure memorisation."""
+    import fetch_ljspeech
+
+    wavs = tmp_path / "wavs"
+    wavs.mkdir()
+    keys = [f"LJ001-{i:04d}" for i in range(10)]
+    for key in keys:
+        soundfile.write(wavs / f"{key}.wav", tone(300.0, 0.2, SAMPLE_RATE), SAMPLE_RATE)
+    (tmp_path / "metadata.csv").write_text(
+        "\n".join(f"{key}|raw {key}|expanded {key}" for key in keys) + "\n"
+    )
+    monkeypatch.setattr(fetch_ljspeech, "ROOT", tmp_path)
+
+    fetch_ljspeech.build_manifests(tmp_path, held_out=3)
+    read = lambda name: [json.loads(l) for l in (tmp_path / name).read_text().splitlines()]
+    train, dev, whole = read("ljspeech-train.jsonl"), read("ljspeech-dev.jsonl"), read("ljspeech.jsonl")
+
+    assert len(train) == 7 and len(dev) == 3 and len(whole) == 10
+    assert not {r["audio"] for r in train} & {r["audio"] for r in dev}
+    assert [r["audio"] for r in train + dev] == [r["audio"] for r in whole]
+
+
 def test_ljspeech_has_its_own_corpus_root():
     """Manifests and memmaps must not land in the LibriSpeech directory."""
     assert corpus_root("ljspeech") == pathlib.Path("data/ljspeech")

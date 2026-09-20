@@ -96,12 +96,8 @@ def convert(source: pathlib.Path, workers: int) -> None:
         list(pool.map(one, pending))
 
 
-def build_manifest(source: pathlib.Path) -> pathlib.Path:
-    with (source / "metadata.csv").open(newline="") as f:
-        rows = list(csv.reader(f, delimiter="|", quoting=csv.QUOTE_NONE))
-
-    entries = [entry(ROOT / "wavs" / f"{key}.wav", expanded, ROOT) for key, _, expanded in rows]
-    out = ROOT / "ljspeech.jsonl"
+def write_manifest(entries: list[dict], name: str) -> pathlib.Path:
+    out = ROOT / f"{name}.jsonl"
     tmp = out.with_suffix(".jsonl.partial")
     with tmp.open("w") as f:
         for row in entries:
@@ -113,14 +109,31 @@ def build_manifest(source: pathlib.Path) -> pathlib.Path:
     return out
 
 
+def build_manifests(source: pathlib.Path, held_out: int) -> None:
+    """One manifest for everything, plus a train and dev split.
+
+    The split is by utterance, not by crop. Sharing a speaker between the two
+    is the point, since the vocoder only has to reproduce this one voice, but
+    sharing an utterance would make the dev numbers measure memorisation.
+    """
+    with (source / "metadata.csv").open(newline="") as f:
+        rows = list(csv.reader(f, delimiter="|", quoting=csv.QUOTE_NONE))
+
+    entries = [entry(ROOT / "wavs" / f"{key}.wav", expanded, ROOT) for key, _, expanded in rows]
+    write_manifest(entries, "ljspeech")
+    write_manifest(entries[:-held_out], "ljspeech-train")
+    write_manifest(entries[-held_out:], "ljspeech-dev")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--workers", type=int, default=12)
+    parser.add_argument("--held-out", type=int, default=200, help="utterances kept for evaluation")
     args = parser.parse_args()
 
     source = extract(download())
     convert(source, args.workers)
-    build_manifest(source)
+    build_manifests(source, args.held_out)
 
 
 if __name__ == "__main__":

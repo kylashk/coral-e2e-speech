@@ -12,6 +12,8 @@ with a height of 1, so tensors are (batch, 1, time, channels).
 import numpy as np
 import tensorflow as tf
 
+from coral_speech.frontend import HOP_SAMPLES, N_FFT
+
 SHAPE = (1, 1, 64, 32)
 
 _REGISTRY: dict[str, tuple] = {}
@@ -581,3 +583,71 @@ def _(x):
 def _(x):
     """Mel frames to 2560 samples of audio, the whole thing in one graph."""
     return _pqmf(_generator(x, 256))
+
+
+# The vocoder's real problem is phase, not magnitude: with the recording's own
+# phase, audio rebuilt from these 64 mel bands sounds close to the recording,
+# while exact magnitudes with estimated phase sound buzzy (results/m3_phase.md).
+# A generator that stacks transposed convolutions has to make phase emerge from
+# upsampling. These probes ask whether the alternatives compile: predicting a
+# spectrum per frame and inverting it, as ISTFTNet and Vocos do, or filtering
+# the imaging artifacts out of the existing upsamplers.
+
+BINS = N_FFT // 2 + 1  # 257 at a 512-point transform
+
+
+def _istft_head(frames: int, hop: int = HOP_SAMPLES, window: int = N_FFT):
+    """Magnitude and phase per frame to audio, with a fixed inverse transform.
+
+    The inverse STFT is a constant linear map followed by overlap-add, which is
+    a transposed convolution with constant weights and stride `hop`, exactly the
+    shape the PQMF filterbank already compiles to. The network's job becomes
+    predicting a spectrum rather than generating samples.
+    """
+
+    def build(x):
+        magnitude = tf.nn.relu(tf.nn.conv2d(x, _const(1, 1, 64, BINS), strides=1, padding="SAME"))
+        cosine = tf.tanh(tf.nn.conv2d(x, _const(1, 1, 64, BINS, seed=1), strides=1, padding="SAME"))
+        sine = tf.tanh(tf.nn.conv2d(x, _const(1, 1, 64, BINS, seed=2), strides=1, padding="SAME"))
+        real, imaginary = magnitude * cosine, magnitude * sine
+        spectrum = tf.concat([real, imaginary], axis=3)
+        return tf.nn.conv2d_transpose(
+            spectrum, _const(1, window, 1, 2 * BINS, seed=3),
+            output_shape=(1, 1, frames * hop, 1), strides=[1, 1, hop, 1],
+        )
+
+    return build
+
+
+for _frames in (16, 64, 128):
+    probe(f"istft_head_{_frames}f", (1, 1, _frames, 64))(_istft_head(_frames))
+
+
+@probe("istft_transform_only", (1, 1, 16, 2 * BINS))
+def _(x):
+    """The inverse transform alone: does a kernel-512 stride-160 transposed convolution map?"""
+    return tf.nn.conv2d_transpose(
+        x, _const(1, N_FFT, 1, 2 * BINS), output_shape=(1, 1, 16 * HOP_SAMPLES, 1),
+        strides=[1, 1, HOP_SAMPLES, 1],
+    )
+
+
+@probe("istft_polar_to_rectangular", (1, 1, 64, 64))
+def _(x):
+    """Magnitude times cosine and sine: the elementwise product the head needs."""
+    magnitude = tf.nn.relu(tf.nn.conv2d(x, _const(1, 1, 64, 128), strides=1, padding="SAME"))
+    angle = tf.tanh(tf.nn.conv2d(x, _const(1, 1, 64, 128, seed=1), strides=1, padding="SAME"))
+    return magnitude * angle
+
+
+@probe("antialiased_upsample", (1, 1, 64, 128))
+def _(x):
+    """A transposed convolution followed by a fixed low-pass, as BigVGAN uses.
+
+    Bare transposed convolutions leave imaging artifacts, which are phase noise
+    by construction. The filter is constant, so it costs no parameters.
+    """
+    y = tf.nn.conv2d_transpose(
+        x, _const(1, 10, 64, 128), output_shape=(1, 1, 320, 64), strides=[1, 1, 5, 1]
+    )
+    return tf.nn.depthwise_conv2d(y, _const(1, 13, 64, 1, seed=5), strides=[1, 1, 1, 1], padding="SAME")

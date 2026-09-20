@@ -1,6 +1,7 @@
 tensorflow==2.16.2
 numpy<2
-scipy
+# Unpinned, scipy pulls numpy 2, which TensorFlow 2.16 refuses.
+scipy<1.14
 sentencepiece
 soundfile
 pytest

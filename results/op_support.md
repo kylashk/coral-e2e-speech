@@ -2,13 +2,14 @@
 
 Compiler: Edge TPU Compiler version 16.0.384591198
 
-Fully mapped: 64. Partially mapped, so the tail of the model falls to CPU: 4. Nothing mapped: 9. Compiler could not read the model, so the operation is untested: 4. Compiler refused the model: 6.
+Fully mapped: 70. Partially mapped, so the tail of the model falls to CPU: 4. Nothing mapped: 9. Compiler could not read the model, so the operation is untested: 4. Compiler refused the model: 6.
 
 ## Fully mapped
 
 | probe | detail |
 |---|---|
 | `add` | on-chip 0.00B, 1 subgraph(s) |
+| `antialiased_upsample` | on-chip 86.25KiB, 1 subgraph(s) |
 | `attention_scores` | on-chip 5.00KiB, 1 subgraph(s) |
 | `attention_scores_large` | on-chip 5.00KiB, 1 subgraph(s) |
 | `avg_pool` | on-chip 0.00B, 1 subgraph(s) |
@@ -34,6 +35,11 @@ Fully mapped: 64. Partially mapped, so the tail of the model falls to CPU: 4. No
 | `depthwise_conv2d_strided_valid` | on-chip 1.00KiB, 1 subgraph(s) |
 | `div` | on-chip 0.00B, 1 subgraph(s) |
 | `fully_connected` | on-chip 128.00KiB, 1 subgraph(s) |
+| `istft_head_128f` | on-chip 1.10MiB, 1 subgraph(s) |
+| `istft_head_16f` | on-chip 1.10MiB, 1 subgraph(s) |
+| `istft_head_64f` | on-chip 1.10MiB, 1 subgraph(s) |
+| `istft_polar_to_rectangular` | on-chip 18.00KiB, 1 subgraph(s) |
+| `istft_transform_only` | on-chip 1.04MiB, 1 subgraph(s) |
 | `layer_norm` | on-chip 0.00B, 1 subgraph(s) |
 | `logistic` | on-chip 0.00B, 1 subgraph(s) |
 | `max_pool` | on-chip 0.00B, 1 subgraph(s) |
