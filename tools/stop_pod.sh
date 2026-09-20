@@ -30,9 +30,14 @@ if [ -z "${RUNPOD_API_KEY:-}" ]; then
 fi
 
 # Older runpodctl keeps its key in a config file rather than reading the
-# environment. Writing it is safe here: the key is already in this pod's own
-# environment, put there by the image.
-[ -f ~/.runpod/config.toml ] || runpodctl config --apiKey "$RUNPOD_API_KEY" > /dev/null
+# environment, and it will not create that file itself: `runpodctl config`
+# fails with "Config File .runpod.yaml Not Found" on a pod that has never run
+# it. Both paths are touched because which one it wants varies by version.
+# Writing the key is safe here: it is already in this pod's own environment,
+# put there by the image.
+mkdir -p ~/.runpod
+touch ~/.runpod/config.toml ~/.runpod.yaml
+runpodctl config --apiKey "$RUNPOD_API_KEY" > /dev/null 2>&1 || true
 
 echo "stopping pod $RUNPOD_POD_ID"
 # The subcommand order swapped between major versions: 1.x is "stop pod", 2.x

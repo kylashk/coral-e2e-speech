@@ -1,14 +1,23 @@
 """Trains the spectral vocoder: mel frames in, a spectrum per frame out.
 
-The waveform vocoder trained on magnitude losses alone and never learned phase
-(`results/m3_phase.md`). This one predicts a spectrum, so phase is an output,
-and the loss says so: a complex L1 against the target spectrum, which sees
-phase directly, plus the multi-resolution STFT loss on the reconstructed
-waveform, which sees what overlap-add does with it.
+The first version of this file supervised phase directly, with a complex L1
+against the target spectrum. Phase sat at chance for 15,000 steps on two model
+sizes while the loss fell (`results/m3_spectral_train.md`), because a mel
+spectrogram does not determine absolute phase: shift a waveform by a fraction
+of a frame and the mel is unchanged while every phase rotates. For a random
+crop the target's phase is not a function of the model's input, so the term
+asked for a number that cannot be predicted and the best answer is the mean,
+which is incoherent.
 
-Checkpoints are selected on dev phase error, not mel distance. Mel distance
-ranks two phase predictions correctly but cannot weigh phase against magnitude,
-which is the comparison it lost three times.
+What is learnable is self-consistency: neighbouring frames agreeing where their
+windows overlap. Incoherent phase cancels under overlap-add, which changes the
+magnitudes the reconstruction losses measure, so those losses do reach it. The
+discriminators reach the rest. This is the recipe Vocos and HiFi-GAN use, and
+neither supervises phase.
+
+Phase error against the target is still logged, as a diagnostic. It cannot
+distinguish coherent phase that differs from the original from incoherent
+phase, so it is not a selector and will not approach zero on a corpus.
 
 Needs a GPU: TensorFlow has no CPU gradient for dilated convolutions.
 """
@@ -26,11 +35,18 @@ import tensorflow as tf
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
+from coral_speech import discriminator
 from coral_speech.data import AudioStore
 from coral_speech.encoder import to_variables, trainable
 from coral_speech.frontend import HOP_SAMPLES, N_FFT, SAMPLE_RATE, WINDOW_SAMPLES, corpus_prior
 from coral_speech.spectral import ALL, BINS, forward, init_weights, inverse_transform
-from coral_speech.vocoder_training import log_mel_tf, multi_resolution_stft_loss
+from coral_speech.vocoder_training import (
+    discriminator_loss,
+    feature_matching_loss,
+    generator_adversarial_loss,
+    log_mel_tf,
+    multi_resolution_stft_loss,
+)
 from train import learning_rate
 from train_vocoder import CropSampler
 
@@ -53,6 +69,9 @@ def main() -> None:
     parser.add_argument("--samples", type=int, default=3)
     parser.add_argument("--results", default="results/m3_spectral_train.jsonl")
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--adv-weight", type=float, default=2.5)
+    parser.add_argument("--fm-weight", type=float, default=2.0)
+    parser.add_argument("--d-lr", type=float, default=1e-4, help="discriminator learning rate")
     args = parser.parse_args()
 
     config = ALL[args.config]
@@ -64,11 +83,22 @@ def main() -> None:
     variables = trainable(weights)
     optimiser = tf.keras.optimizers.Adam(learning_rate=args.lr)
     step_counter = tf.Variable(0, dtype=tf.int64, trainable=False)
-    checkpoint = tf.train.Checkpoint(weights=variables, optimiser=optimiser, step=step_counter)
+
+    d_config = discriminator.WIDE
+    d_weights = to_variables(discriminator.init_weights(d_config))
+    d_variables = trainable(d_weights)
+    d_optimiser = tf.keras.optimizers.Adam(learning_rate=args.d_lr, beta_1=0.5, beta_2=0.9)
+
+    checkpoint = tf.train.Checkpoint(
+        weights=variables, optimiser=optimiser, step=step_counter,
+        discriminator=d_variables, d_optimiser=d_optimiser,
+    )
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     manager = tf.train.CheckpointManager(checkpoint, str(out / "ckpt"), max_to_keep=3)
-    best_manager = tf.train.CheckpointManager(checkpoint, str(out / "best"), max_to_keep=1)
+    # Every evaluation's checkpoint is kept, because no metric here can choose
+    # between them; see the comment at the evaluation below.
+    picks = tf.train.CheckpointManager(checkpoint, str(out / "picks"), max_to_keep=20)
     if args.resume and manager.latest_checkpoint:
         checkpoint.restore(manager.latest_checkpoint).expect_partial()
         print(f"resumed from {manager.latest_checkpoint} at step {int(step_counter)}", flush=True)
@@ -79,53 +109,54 @@ def main() -> None:
     print(f"{args.config}: {sum(int(np.prod(v.shape)) for v in variables) / 1e6:.2f}M params, "
           f"{context} frames of context, {len(train.rows):,} training utterances", flush=True)
 
-    def losses(audio):
-        """Complex L1 on the spectrum, and the STFT losses on what overlap-add makes of it."""
+    def reconstruct(audio):
+        """Audio through the model and back, with the frames that are scored."""
         mels = (log_mel_tf(audio) - prior[0]) / prior[1]
         packed, _ = forward(config, weights, mels[:, None])
-        target = tf.signal.stft(audio, WINDOW_SAMPLES, HOP_SAMPLES, N_FFT, pad_end=False)
-
-        frames = tf.minimum(tf.shape(packed)[2], tf.shape(target)[1])
-        real = packed[:, 0, :frames, :BINS]
-        imaginary = packed[:, 0, :frames, BINS:]
-        target = target[:, :frames]
-        # Scored on the frames past the receptive field: earlier ones are
-        # generated from zero state, which the Pi never does mid-utterance.
-        scored = slice(context, None)
-        spectral = tf.reduce_mean(
-            tf.abs(real[:, scored] - tf.math.real(target[:, scored]))
-        ) + tf.reduce_mean(tf.abs(imaginary[:, scored] - tf.math.imag(target[:, scored])))
-
         generated = inverse_transform(packed)[:, 0, :, 0]
+        # Frames inside the receptive field are generated from zero state, which
+        # the Pi never does mid-utterance, so they are not scored.
         start = context * HOP_SAMPLES
         span = tf.minimum(tf.shape(generated)[1], tf.shape(audio)[1])
-        waveform = multi_resolution_stft_loss(audio[:, start:span], generated[:, start:span])
+        return packed, generated[:, start:span], audio[:, start:span]
 
-        magnitude = tf.abs(target[:, scored])
-        angle = tf.abs(tf.math.angle(
-            target[:, scored] * tf.math.conj(tf.complex(real[:, scored], imaginary[:, scored]))
-            + 1e-12
-        ))
-        phase = tf.reduce_sum(angle * magnitude) / (tf.reduce_sum(magnitude) + 1e-12)
-        return spectral + waveform, spectral, waveform, phase, generated
+    def phase_error(audio, packed):
+        """Diagnostic only. Coherent phase that differs from the original scores badly here."""
+        target = tf.signal.stft(audio, WINDOW_SAMPLES, HOP_SAMPLES, N_FFT, pad_end=False)
+        frames = tf.minimum(tf.shape(packed)[2], tf.shape(target)[1])
+        predicted = tf.complex(packed[:, 0, :frames, :BINS], packed[:, 0, :frames, BINS:])
+        target = target[:, :frames]
+        magnitude = tf.abs(target)
+        angle = tf.abs(tf.math.angle(target * tf.math.conj(predicted) + 1e-12))
+        return tf.reduce_sum(angle * magnitude) / (tf.reduce_sum(magnitude) + 1e-12)
 
     @tf.function(input_signature=[tf.TensorSpec([args.batch_size, train.samples], tf.float32)])
     def step(audio):
         with tf.GradientTape() as tape:
-            loss, spectral, waveform, phase, _ = losses(audio)
+            packed, generated, target = reconstruct(audio)
+            waveform = multi_resolution_stft_loss(target, generated)
+            fake_logits, fake_features = discriminator.forward(d_config, d_weights, generated)
+            _, real_features = discriminator.forward(d_config, d_weights, target)
+            adversarial = generator_adversarial_loss(fake_logits)
+            matching = feature_matching_loss(real_features, fake_features)
+            loss = waveform + args.adv_weight * adversarial + args.fm_weight * matching
         gradients = tape.gradient(loss, variables)
         gradients, norm = tf.clip_by_global_norm(gradients, 10.0)
         optimiser.apply_gradients(zip(gradients, variables))
-        return loss, spectral, waveform, phase, norm
+
+        with tf.GradientTape() as d_tape:
+            real_logits, _ = discriminator.forward(d_config, d_weights, target)
+            copied, _ = discriminator.forward(d_config, d_weights, tf.stop_gradient(generated))
+            d_loss = discriminator_loss(real_logits, copied)
+        d_optimiser.apply_gradients(zip(d_tape.gradient(d_loss, d_variables), d_variables))
+        return loss, waveform, adversarial, matching, d_loss, phase_error(audio, packed), norm
 
     @tf.function(input_signature=[tf.TensorSpec([args.eval_crops, dev.samples], tf.float32)])
     def evaluate(audio):
-        loss, spectral, waveform, phase, generated = losses(audio)
-        span = tf.minimum(tf.shape(generated)[1], tf.shape(audio)[1])
-        mel = tf.reduce_mean(tf.abs(
-            log_mel_tf(audio[:, :span]) - log_mel_tf(generated[:, :span])
-        ))
-        return loss, phase, mel, generated
+        packed, generated, target = reconstruct(audio)
+        waveform = multi_resolution_stft_loss(target, generated)
+        mel = tf.reduce_mean(tf.abs(log_mel_tf(target) - log_mel_tf(generated)))
+        return waveform, phase_error(audio, packed), mel, generated
 
     log = (out / "log.jsonl").open("a")
     started, started_at, window = time.time(), int(step_counter), []
@@ -136,20 +167,27 @@ def main() -> None:
         optimiser.learning_rate.assign(
             learning_rate(current, args.lr, args.warmup, args.steps, args.final_lr_fraction)
         )
-        loss, spectral, waveform, phase, norm = step(tf.constant(train.batch(args.batch_size)))
+        loss, waveform, adversarial, matching, d_loss, phase, norm = step(
+            tf.constant(train.batch(args.batch_size))
+        )
         assert np.isfinite(float(loss)), f"loss went non-finite at step {current}"
         step_counter.assign(current)
-        window.append((float(loss), float(spectral), float(waveform), float(phase)))
+        window.append((float(loss), float(waveform), float(adversarial), float(matching),
+                       float(d_loss), float(phase)))
 
         if current % 50 == 0:
             values = np.mean(window, axis=0)
             rate = (current - started_at) / max(time.time() - started, 1e-9)
             record = {"step": current, "loss": round(float(values[0]), 4),
-                      "spectral": round(float(values[1]), 4), "waveform": round(float(values[2]), 4),
-                      "phase_rad": round(float(values[3]), 4),
+                      "waveform": round(float(values[1]), 4),
+                      "adversarial": round(float(values[2]), 4),
+                      "feature_matching": round(float(values[3]), 4),
+                      "discriminator": round(float(values[4]), 4),
+                      "phase_rad": round(float(values[5]), 4),
                       "grad_norm": round(float(norm), 2), "steps_per_s": round(rate, 2)}
-            print(f"  step {current:>6}  loss {record['loss']:.4f}  phase {record['phase_rad']:.3f} rad"
-                  f"  grad {record['grad_norm']:.1f}  {rate:.1f} steps/s", flush=True)
+            print(f"  step {current:>6}  loss {record['loss']:.4f}  wav {record['waveform']:.4f}"
+                  f"  adv {record['adversarial']:.3f}  fm {record['feature_matching']:.3f}"
+                  f"  d {record['discriminator']:.3f}  {rate:.1f} steps/s", flush=True)
             log.write(json.dumps(record) + "\n")
             log.flush()
             window = []
@@ -159,16 +197,19 @@ def main() -> None:
 
         if current % args.eval_every == 0:
             loss, phase, mel, generated = evaluate(dev_audio)
-            improved = float(phase) < best - 1e-6
-            if improved:
-                best = float(phase)
-                best_manager.save()
+            # No metric here can pick the checkpoint. Mel distance worsens under
+            # adversarial training while the audio improves, and phase error
+            # cannot tell coherent phase that differs from the original apart
+            # from incoherent phase. Every evaluation keeps its checkpoint
+            # beside the samples written from it, and the choice is made by ear.
+            best = min(best, float(mel))
+            picks.save()
             record = {"step": current, "eval_loss": round(float(loss), 4),
                       "eval_phase_rad": round(float(phase), 4),
                       "eval_mel_distance": round(float(mel), 4),
-                      "best_phase_rad": round(best, 4)}
-            print(f"  eval  step {current}  phase {record['eval_phase_rad']:.4f} rad  "
-                  f"mel {record['eval_mel_distance']:.4f}{'  best' if improved else ''}", flush=True)
+                      "best_mel_distance": round(best, 4)}
+            print(f"  eval  step {current}  mel {record['eval_mel_distance']:.4f}  "
+                  f"phase {record['eval_phase_rad']:.4f} rad (diagnostic)", flush=True)
             log.write(json.dumps(record) + "\n")
             log.flush()
 
@@ -180,7 +221,7 @@ def main() -> None:
 
     manager.save()
     summary = {"config": args.config, "subset": args.subset, "steps": int(step_counter),
-               "best_phase_rad": round(best, 4)}
+               "best_mel_distance": round(best, 4)}
     with open(args.results, "a") as f:
         f.write(json.dumps(summary) + "\n")
     print(f"RESULT {json.dumps(summary)}")
