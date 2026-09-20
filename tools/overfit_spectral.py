@@ -105,6 +105,9 @@ def main() -> None:
     record = {}
     for current in range(1, args.steps + 1):
         loss, spectral, waveform, norm, angle, generated = step()
+        assert np.isfinite(float(loss)), (
+            f"loss went non-finite at step {current}; training a diverged model wastes the run"
+        )
         if current % args.report_every == 0 or current == 1:
             audio_out = generated.numpy()
             shared = min(audio_out.size, audio.size)

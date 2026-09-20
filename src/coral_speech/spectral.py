@@ -22,8 +22,18 @@ import tensorflow as tf
 from coral_speech.frontend import HOP_SAMPLES, N_FFT, WINDOW_SAMPLES
 
 BINS = N_FFT // 2 + 1
-# Below this the magnitude is silence, and the logarithm has to stop somewhere.
+# The log magnitude is clamped to this range. Below the floor is silence, and
+# above the ceiling no speech magnitude exists at this window length, so the
+# bounds cost nothing real. They are not optional: an unbounded head feeds exp,
+# which overflowed to NaN inside 250 steps the first time this trained. The
+# range is also what an INT8 export has to cover, so training inside it is
+# what deployment will see. MINIMUM and MAXIMUM both map to the accelerator
+# (results/op_support.md).
 LOG_FLOOR = -11.5
+LOG_CEIL = 6.0
+# Where an untrained head starts: quiet, but not so quiet that it sits on the
+# floor where the clamp would stop its gradient.
+LOG_INIT = -5.0
 
 
 @dataclasses.dataclass(frozen=True)
@@ -184,7 +194,7 @@ def forward(config: SpectralConfig, weights: dict, mels, states: list | None = N
     # tanh bounds the angle components to the unit square, which is the range
     # INT8 covers without clipping. They are not normalised to the unit circle:
     # the magnitude head owns the scale.
-    log_magnitude = head("magnitude") + LOG_FLOOR
+    log_magnitude = tf.clip_by_value(head("magnitude") + LOG_INIT, LOG_FLOOR, LOG_CEIL)
     cosine, sine = tf.tanh(head("cosine")), tf.tanh(head("sine"))
     if return_parts:
         return (log_magnitude, cosine, sine), new_states

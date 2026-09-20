@@ -1,0 +1,3 @@
+{"step": 4000, "loss": NaN, "spectral": NaN, "waveform": NaN, "grad_norm": NaN, "phase_error_rad": NaN, "mel_distance": NaN, "steps_per_s": 29.6, "config": "wide", "subset": "ljspeech-dev", "utterance": "LJ050-0079.wav"}
+{"step": 4000, "loss": 0.3403, "spectral": 0.0956, "waveform": 0.2446, "grad_norm": 7.47, "phase_error_rad": 0.264, "mel_distance": 0.1788, "steps_per_s": 28.4, "config": "wide", "subset": "ljspeech-dev", "utterance": "LJ050-0079.wav"}
+{"step": 20000, "loss": 0.0859, "spectral": 0.0258, "waveform": 0.0601, "grad_norm": 5.77, "phase_error_rad": 0.0598, "mel_distance": 0.0335, "steps_per_s": 30.5, "config": "wide", "subset": "ljspeech-dev", "utterance": "LJ050-0079.wav"}

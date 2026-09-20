@@ -112,3 +112,19 @@ def test_magnitude_is_carried_as_a_logarithm():
     assert tuple(log_magnitude.shape) == (1, 1, 8, BINS)
     assert float(tf.reduce_max(tf.abs(cosine))) <= 1.0
     assert float(tf.reduce_max(tf.abs(sine))) <= 1.0
+
+
+def test_the_magnitude_cannot_overflow_the_exponential():
+    """An unbounded head fed exp and reached NaN inside 250 training steps."""
+    from coral_speech.spectral import LOG_CEIL, LOG_FLOOR
+
+    weights = init_weights(TEST_CONFIG, seed=9)
+    # Weights large enough that an unclamped head would produce hundreds.
+    weights["magnitude"] = weights["magnitude"] * 500.0
+    parts, _ = forward(TEST_CONFIG, weights, mels(8, seed=10), return_parts=True)
+    log_magnitude = parts[0]
+
+    assert float(tf.reduce_max(log_magnitude)) <= LOG_CEIL
+    assert float(tf.reduce_min(log_magnitude)) >= LOG_FLOOR
+    packed, _ = forward(TEST_CONFIG, weights, mels(8, seed=10))
+    assert np.isfinite(packed.numpy()).all()
