@@ -9,6 +9,12 @@
 # it the CLI has no credentials and this exits non-zero rather than pretending.
 set -euo pipefail
 
+# The pod image exports RUNPOD_POD_ID and RUNPOD_API_KEY here, and only
+# interactive shells read it. Training is usually started over ssh, which is not
+# one, so without this the pod cannot name itself and never stops.
+# shellcheck disable=SC1091
+[ -z "${RUNPOD_POD_ID:-}" ] && [ -f /etc/rp_environment ] && . /etc/rp_environment
+
 : "${RUNPOD_POD_ID:?not running on a pod: RUNPOD_POD_ID is unset}"
 
 if ! command -v runpodctl >/dev/null; then

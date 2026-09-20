@@ -17,6 +17,16 @@ from coral_speech.frontend import log_mel, normalise_features
 ROOT = pathlib.Path("data/librispeech")
 
 
+def corpus_root(subset: str) -> pathlib.Path:
+    """Where a subset's manifest, audio and memmaps live.
+
+    LJSpeech is a second corpus rather than another LibriSpeech subset, so it
+    gets its own directory. Audio paths inside a manifest are relative to the
+    root its subset resolves to.
+    """
+    return pathlib.Path("data/ljspeech") if subset.startswith("ljspeech") else ROOT
+
+
 def load_manifest(subsets: str, max_duration: float = 17.0) -> list[dict]:
     """Loads one or more comma-separated subsets into a single row list.
 
@@ -25,7 +35,7 @@ def load_manifest(subsets: str, max_duration: float = 17.0) -> list[dict]:
     """
     rows = []
     for subset in subsets.split(","):
-        path = ROOT / f"{subset.strip()}.jsonl"
+        path = corpus_root(subset.strip()) / f"{subset.strip()}.jsonl"
         for position, line in enumerate(path.read_text().splitlines()):
             if line.strip():
                 row = json.loads(line)
@@ -69,11 +79,12 @@ class AudioStore:
     """Decoded audio written by tools/precompute_audio.py, memory mapped as int16."""
 
     def __init__(self, subset: str):
-        index = np.load(ROOT / f"{subset}.audio_index.npz")
+        root = corpus_root(subset)
+        index = np.load(root / f"{subset}.audio_index.npz")
         self.offsets = index["offsets"]
         self.lengths = index["lengths"]
         self.array = np.memmap(
-            ROOT / f"{subset}.audio.i16", dtype=np.int16, mode="r", shape=(int(self.offsets[-1]),)
+            root / f"{subset}.audio.i16", dtype=np.int16, mode="r", shape=(int(self.offsets[-1]),)
         )
 
     def read(self, row_index: int, start: int, count: int) -> np.ndarray:

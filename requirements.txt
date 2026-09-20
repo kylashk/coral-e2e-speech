@@ -1,5 +1,6 @@
 tensorflow==2.16.2
 numpy<2
+scipy
 sentencepiece
 soundfile
 pytest

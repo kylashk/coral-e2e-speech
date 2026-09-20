@@ -39,7 +39,19 @@ echo "== environment =="
 [ -d .venv ] || python3 -m venv .venv
 .venv/bin/pip install --quiet --upgrade pip
 .venv/bin/pip install --quiet -r requirements.txt
-.venv/bin/python -c "import tensorflow as tf; print(f'tensorflow {tf.__version__}, GPUs: {tf.config.list_physical_devices(\"GPU\")}')"
+# The pod images ship CUDA for PyTorch, which is a different version from the
+# one TensorFlow 2.16 links against, so a plain install reports no GPU and
+# trains on the CPU, where dilated convolutions have no gradient at all. The
+# and-cuda extra brings TensorFlow's own CUDA libraries as pip wheels. It is
+# not in requirements.txt because those wheels are Linux only and the Mac and
+# the Pi share that file.
+.venv/bin/pip install --quiet "tensorflow[and-cuda]==2.16.2"
+.venv/bin/python - <<'PYTHON'
+import tensorflow as tf
+gpus = tf.config.list_physical_devices("GPU")
+print(f"tensorflow {tf.__version__}, GPUs: {gpus}")
+assert gpus, "TensorFlow cannot see the GPU; training would silently fall back to a CPU with no dilated-convolution gradient"
+PYTHON
 
 echo "== data =="
 # Both subsets: train-clean-100 to train on, dev-clean for the evaluation crops

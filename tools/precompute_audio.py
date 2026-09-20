@@ -19,7 +19,7 @@ import numpy as np
 import soundfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
-from coral_speech.data import ROOT, load_manifest
+from coral_speech.data import corpus_root, load_manifest
 from coral_speech.frontend import SAMPLE_RATE
 
 
@@ -30,10 +30,11 @@ def main() -> None:
     args = parser.parse_args()
 
     rows = load_manifest(args.subset, max_duration=1e9)
+    root = corpus_root(args.subset)
     print(f"{len(rows):,} utterances", flush=True)
 
     def samples(row: dict) -> int:
-        return soundfile.info(ROOT / row["audio"]).frames
+        return soundfile.info(root / row["audio"]).frames
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.workers) as pool:
         lengths = np.fromiter(pool.map(samples, rows), dtype=np.int64, count=len(rows))
@@ -41,11 +42,11 @@ def main() -> None:
     total = int(offsets[-1])
     print(f"{total / SAMPLE_RATE / 3600:.1f} hours, allocating {total * 2 / 1e9:.2f}GB", flush=True)
 
-    store = ROOT / f"{args.subset}.audio.i16"
+    store = root / f"{args.subset}.audio.i16"
     array = np.memmap(store, dtype=np.int16, mode="w+", shape=(total,))
 
     def fill(index: int) -> None:
-        audio, rate = soundfile.read(ROOT / rows[index]["audio"], dtype="int16")
+        audio, rate = soundfile.read(root / rows[index]["audio"], dtype="int16")
         assert rate == SAMPLE_RATE, f"{rows[index]['audio']} is {rate}Hz"
         assert audio.size == lengths[index], (
             f"{rows[index]['audio']}: header said {lengths[index]} samples, decoded {audio.size}"
@@ -60,7 +61,7 @@ def main() -> None:
                 print(f"  {done:,}/{len(rows):,}", flush=True)
     array.flush()
 
-    np.savez(ROOT / f"{args.subset}.audio_index.npz", offsets=offsets, lengths=lengths)
+    np.savez(root / f"{args.subset}.audio_index.npz", offsets=offsets, lengths=lengths)
     print(f"{store}: {total:,} samples, {store.stat().st_size / 1e9:.2f}GB")
 
 
