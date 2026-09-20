@@ -33,13 +33,21 @@ than Griffin-Lim, an iterative estimator with no learned parameters. A 3.90M
 parameter network trained adversarially for 235,000 steps loses to an algorithm
 that knows nothing.
 
-**The metrics ranked these backwards.** Mel distance scored the mel compression
-at 0.2373 and the phase loss at 0.1077, twice as bad in the opposite direction
-from what listening found. It compares log-mel spectra, so it cannot represent a
-phase error at all. The multi-resolution STFT training loss compares magnitude
-spectra and shares the blind spot exactly. The loss could not teach what the
-metric could not measure, and every experiment that changed neither, which is
-all of them, was bound to change nothing audible.
+**The metrics ranked these backwards, but not for the reason first written
+here.** Mel distance scored the mel compression at 0.2373 and the phase loss at
+0.1077, the opposite order from listening.
+
+The first draft of this file claimed mel distance "cannot represent a phase
+error at all". That is false, and the phase budget below disproves it: the
+metric ranks five phase perturbations in exactly the order a listener does,
+because inconsistent phase makes overlap-add cancel differently and that moves
+the magnitudes it does measure.
+
+The failure is narrower. Mel distance ranks errors of the same kind correctly
+and mis-ranks across kinds: 0.1077 of phase error sounds clearly worse than
+0.2373 of mel-band compression. So it can be trusted to compare two phase
+predictions, and not to decide whether phase or conditioning deserves the next
+week of work. That is the decision it got wrong, three times.
 
 ## Why a stack of transposed convolutions struggles here
 
@@ -95,11 +103,47 @@ The whole head at 128 frames maps as one subgraph: `TRANSPOSE_CONV`, three
 frames by 514 channels the intermediate is 65,792 elements, just inside the
 limit ADR 0009 measured.
 
+## How accurate the predicted phase has to be
+
+Magnitudes exact, phase perturbed by a known amount, inverted with overlap-add.
+`independent` draws an error for every bin of every frame, which is what an
+unconstrained per-frame head produces. `per frame` shares one offset across all
+257 bins, a small time shift of that window. `consistency` is how far the
+result is from being a real spectrogram: the relative distance between the
+perturbed spectrum and the transform of its own inverse.
+
+| error (radians) | independent | per frame | consistency, independent |
+|---|---|---|---|
+| 0.05 | 0.023 | 0.018 | 0.046 |
+| 0.10 | 0.041 | 0.032 | 0.083 |
+| 0.20 | 0.084 | 0.066 | 0.161 |
+| 0.40 | 0.194 | 0.134 | 0.318 |
+| 0.80 | 0.501 | 0.249 | 0.561 |
+| 1.60 | | 0.471 | |
+| random | 1.210 | 0.478 | 0.824 |
+
+Judged by ear: 0.10 is clean in both kinds and the two are hard to tell apart.
+0.40 independent starts to degrade. 0.80 per frame is slightly worse than that.
+1.60 per frame is wobbly. Random phase is bad.
+
+**Those judgements follow mel distance, in order, across all five.** A shared
+offset is cheaper per radian, because overlap-add partly absorbs a time shift,
+but it is not perceptually free: 0.249 sounds worse than 0.194 regardless of
+which kind produced it. An earlier draft of this file proposed designing a loss
+that ignores per-frame phase offsets on the strength of the per-radian numbers.
+The listening test does not support it.
+
+**The bar for the head: about 0.1 radians of independent phase error**, which
+costs 0.041 mel. Twice that is audible. For scale, the mel conditioning costs
+0.237 and the current waveform vocoder scores 1.218, which is what fully random
+phase scores.
+
 ## Not yet verified
 
 - That a trained network can predict this spectrum well. Everything above uses
   the recording's own, and only bounds what the architecture permits.
-- Phase consistency. A network predicting cosine and sine separately does not
-  produce a unit vector, and neighbouring frames need not agree about overlap.
+- Phase consistency in a trained model. A network predicting cosine and sine
+  separately does not produce a unit vector, and neighbouring frames need not
+  agree where their windows overlap.
 - Whether `exp` on the host, which magnitude expansion needs, keeps the Pi
   inside its real-time budget.
