@@ -63,13 +63,8 @@ def parameter_count(config: SpectralConfig) -> dict[str, int]:
     return counts
 
 
-def _synthesis_window() -> np.ndarray:
-    """The window that makes overlap-add reconstruct exactly, for our hop and analysis window."""
-    return tf.signal.inverse_stft_window_fn(HOP_SAMPLES)(WINDOW_SAMPLES, tf.float32).numpy()
-
-
-def inverse_kernel() -> tf.Tensor:
-    """The inverse transform and its overlap-add, as constant transposed-convolution weights.
+def _inverse_taps() -> np.ndarray:
+    """The inverse transform and its overlap-add, as constant convolution taps.
 
     One frame's contribution to output sample t is the inverse real transform
     of its spectrum, windowed. That is linear in the real and imaginary parts,
@@ -84,12 +79,22 @@ def inverse_kernel() -> tf.Tensor:
     weight[0] = 1.0
     if N_FFT % 2 == 0:
         weight[-1] = 1.0
-    window = _synthesis_window()[:, None]
+    window = tf.signal.inverse_stft_window_fn(HOP_SAMPLES)(WINDOW_SAMPLES, tf.float32).numpy()
 
-    real = np.cos(angle) * weight / N_FFT * window
-    imaginary = -np.sin(angle) * weight / N_FFT * window
+    real = np.cos(angle) * weight / N_FFT * window[:, None]
+    imaginary = -np.sin(angle) * weight / N_FFT * window[:, None]
     taps = np.concatenate([real, imaginary], axis=1).astype(np.float32)
-    return tf.constant(taps[None, :, None, :])
+    return taps[None, :, None, :]
+
+
+# Built once, at import, where eager execution is available. Building it inside
+# the graph would call .numpy() on a symbolic tensor and fail only under
+# tf.function, which is to say only during training.
+_INVERSE_KERNEL = tf.constant(_inverse_taps())
+
+
+def inverse_kernel() -> tf.Tensor:
+    return _INVERSE_KERNEL
 
 
 def inverse_transform(packed: tf.Tensor) -> tf.Tensor:
@@ -188,7 +193,10 @@ def forward(config: SpectralConfig, weights: dict, mels, states: list | None = N
     return tf.concat([magnitude * cosine, magnitude * sine], axis=3), new_states
 
 
-# Sized to sit beside the ASR encoder, as the waveform vocoder was.
+# Sized to sit beside the ASR encoder, as the waveform vocoder was. TINY exists
+# so the training path can be exercised on a CPU: TensorFlow has no gradient for
+# dilated convolutions there, and every dilation here is 1.
 SMALL = SpectralConfig(channels=128)
 WIDE = SpectralConfig(channels=256)
-ALL = {"small": SMALL, "wide": WIDE}
+TINY = SpectralConfig(channels=32, dilations=(1, 1))
+ALL = {"small": SMALL, "wide": WIDE, "tiny": TINY}
