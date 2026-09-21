@@ -20,11 +20,15 @@ ROOT = pathlib.Path("data/librispeech")
 def corpus_root(subset: str) -> pathlib.Path:
     """Where a subset's manifest, audio and memmaps live.
 
-    LJSpeech is a second corpus rather than another LibriSpeech subset, so it
-    gets its own directory. Audio paths inside a manifest are relative to the
-    root its subset resolves to.
+    Each corpus gets its own directory rather than being filed under
+    LibriSpeech. Audio paths inside a manifest are relative to the root its
+    subset resolves to. `inflect` holds speech synthesised by another model,
+    used to test whether the target audio is what limits the vocoder.
     """
-    return pathlib.Path("data/ljspeech") if subset.startswith("ljspeech") else ROOT
+    for name in ("ljspeech", "inflect"):
+        if subset.startswith(name):
+            return pathlib.Path(f"data/{name}")
+    return ROOT
 
 
 def load_manifest(subsets: str, max_duration: float = 17.0) -> list[dict]:
