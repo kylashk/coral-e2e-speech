@@ -14,7 +14,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "tools"))
 from coral_speech.data import corpus_root
 from coral_speech.frontend import SAMPLE_RATE
-from synthesise_inflect import SOURCE_RATE, resample
+from synthesise_inflect import SOURCE_RATE, resample, speakable
 
 
 def tone(frequency: float, seconds: float = 1.0) -> np.ndarray:
@@ -35,6 +35,21 @@ def test_resampling_removes_what_16khz_cannot_hold():
     """Measured away from the ends, where the anti-alias filter rings."""
     steady = resample(tone(10_000.0))[1000:-1000]
     assert np.abs(steady).max() < 0.05, "energy above 8kHz survived as an alias"
+
+
+def test_all_caps_transcripts_are_made_speakable():
+    """espeak-ng reads an all-caps token as an initialism and spells it out.
+
+    The first corpus was synthesised from LibriSpeech transcripts, which are
+    uppercase, so every utterance came out letter by letter and 3.3x too long.
+    """
+    assert speakable("MISTER QUILTER IS THE APOSTLE") == "Mister quilter is the apostle"
+    assert speakable("NOR IS MISTER QUILTER'S MANNER") == "Nor is mister quilter's manner"
+
+
+def test_normally_cased_text_is_left_alone():
+    text = "The birch canoe slid on the smooth planks."
+    assert speakable(text) == text
 
 
 def test_the_synthesised_corpus_has_its_own_root():

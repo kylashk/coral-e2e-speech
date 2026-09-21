@@ -44,6 +44,16 @@ def resample(audio: np.ndarray) -> np.ndarray:
     return signal.resample_poly(audio, 2, 3).astype(np.float32)
 
 
+def speakable(text: str) -> str:
+    """Casing the phonemiser reads as words rather than as letters.
+
+    espeak-ng treats an all-caps token as an initialism and spells it out.
+    LibriSpeech transcripts are uppercase, so the first corpus came out letter
+    by letter and 3.3 times too long (`results/m3_inflect_corpus.md`).
+    """
+    return text.capitalize() if text.isupper() else text
+
+
 def texts(subset: str, count: int) -> list[str]:
     """Sentences to speak, taken from a manifest so the content matches real speech."""
     rows = load_manifest(subset, max_duration=1e9)
@@ -71,7 +81,9 @@ def main() -> None:
     for index, text in enumerate(texts(args.text_subset, args.count)):
         path = wavs / f"inflect-{index:05d}.wav"
         if not path.exists():
-            rate, waveform = tts.synthesize(text, speed=1.0, variation=0.667, seed=args.seed)
+            rate, waveform = tts.synthesize(
+                speakable(text), speed=1.0, variation=0.667, seed=args.seed
+            )
             assert rate == SOURCE_RATE, f"expected {SOURCE_RATE}Hz from Inflect, got {rate}"
             soundfile.write(path, resample(np.asarray(waveform)), SAMPLE_RATE, subtype="PCM_16")
         info = soundfile.info(path)
