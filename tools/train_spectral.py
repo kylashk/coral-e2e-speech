@@ -51,6 +51,19 @@ from train import learning_rate
 from train_vocoder import CropSampler
 
 
+def write_samples(directory: pathlib.Path, generated, target, count: int) -> None:
+    """Writes each rendered crop beside the exact span it was scored against.
+
+    `target` is what `reconstruct` returned, not the dev crop it came from. The
+    crop still carries the leading receptive field that the generator drops, so
+    writing it here offsets every pair and no comparison by ear lines up.
+    """
+    directory.mkdir(parents=True, exist_ok=True)
+    for i in range(count):
+        soundfile.write(directory / f"{i}_generated.wav", np.asarray(generated[i]), SAMPLE_RATE)
+        soundfile.write(directory / f"{i}_reference.wav", np.asarray(target[i]), SAMPLE_RATE)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", choices=sorted(ALL), default="wide")
@@ -156,7 +169,7 @@ def main() -> None:
         packed, generated, target = reconstruct(audio)
         waveform = multi_resolution_stft_loss(target, generated)
         mel = tf.reduce_mean(tf.abs(log_mel_tf(target) - log_mel_tf(generated)))
-        return waveform, phase_error(audio, packed), mel, generated
+        return waveform, phase_error(audio, packed), mel, generated, target
 
     log = (out / "log.jsonl").open("a")
     started, started_at, window = time.time(), int(step_counter), []
@@ -196,7 +209,7 @@ def main() -> None:
             manager.save()
 
         if current % args.eval_every == 0:
-            loss, phase, mel, generated = evaluate(dev_audio)
+            loss, phase, mel, generated, target = evaluate(dev_audio)
             # No metric here can pick the checkpoint. Mel distance worsens under
             # adversarial training while the audio improves, and phase error
             # cannot tell coherent phase that differs from the original apart
@@ -213,11 +226,8 @@ def main() -> None:
             log.write(json.dumps(record) + "\n")
             log.flush()
 
-            samples = out / "samples" / f"step_{current:07d}"
-            samples.mkdir(parents=True, exist_ok=True)
-            for i in range(min(args.samples, args.eval_crops)):
-                soundfile.write(samples / f"{i}_generated.wav", generated[i].numpy(), SAMPLE_RATE)
-                soundfile.write(samples / f"{i}_reference.wav", dev_audio[i].numpy(), SAMPLE_RATE)
+            write_samples(out / "samples" / f"step_{current:07d}", generated, target,
+                          min(args.samples, args.eval_crops))
 
     manager.save()
     summary = {"config": args.config, "subset": args.subset, "steps": int(step_counter),
