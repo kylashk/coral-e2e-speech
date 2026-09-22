@@ -59,9 +59,10 @@ dequantising 1024-wide logits. It excludes the filterbank and the decoder.
 | Real-time factor | 0.058 | 0.058 |
 
 Roughly 17x faster than real time. Splitting the encoder is what buys that:
-segment 0 alone runs in 2.25ms and segment 1 alone in 2.34ms, and pointing both
-segments at one accelerator costs 4.77ms because the device swaps weights every
-call.
+segment 0 alone runs in 2.25ms and segment 1 alone in 2.34ms, and the two on
+their own accelerators take 4.77ms together (`results/m0b_latency.jsonl`, the
+`464h_chunk8` rows). Pointed at one accelerator, the device swaps weights every
+call: 39.47ms per 160ms chunk in `results/m0b_latency.md`.
 
 ## The 5V rail sags under sustained two-accelerator load
 

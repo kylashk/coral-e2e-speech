@@ -58,9 +58,11 @@ itself, which is still a bit buzzy in float.
 **One wrong word is enough to say the opposite.** Five percent word error rate
 is ordinary for this model; said back, "never" for "ever" is not.
 
-**The Pi's supply sags under sustained load.** The kernel logged under-voltage
-twice today, and once lost power, with the accelerators on their own powered
-hub and the official 27W supply negotiating 5A (5.03V at idle). This run
+**The Pi's supply sags under sustained load.** It is not new:
+`results/m2_hardware.md` counted 48 under-voltage events in a sustained
+two-accelerator run. Today the kernel logged two more, and the Pi lost power
+once, with the accelerators on their own powered hub and the official 27W
+supply negotiating 5A (5.03V at idle). This run
 stayed clean with the stages taking turns. A chain that runs all of them at
 once needs the supply or cable fixed first.
 
