@@ -14,7 +14,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "tools"))
 from coral_speech.data import corpus_root
 from coral_speech.frontend import SAMPLE_RATE
-from synthesise_inflect import SOURCE_RATE, resample, speakable
+from coral_speech.text import speakable
+from synthesise_inflect import SOURCE_RATE, resample
 
 
 def tone(frequency: float, seconds: float = 1.0) -> np.ndarray:

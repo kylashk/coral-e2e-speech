@@ -33,7 +33,7 @@ from scipy import signal
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
 from coral_speech.data import corpus_root, load_manifest
 from coral_speech.frontend import SAMPLE_RATE
-from coral_speech.text import normalise
+from coral_speech.text import normalise, speakable
 
 SOURCE_RATE = 24000
 ROOT = corpus_root("inflect")
@@ -42,16 +42,6 @@ ROOT = corpus_root("inflect")
 def resample(audio: np.ndarray) -> np.ndarray:
     """24,000Hz to 16,000Hz, a ratio of exactly 2/3."""
     return signal.resample_poly(audio, 2, 3).astype(np.float32)
-
-
-def speakable(text: str) -> str:
-    """Casing the phonemiser reads as words rather than as letters.
-
-    espeak-ng treats an all-caps token as an initialism and spells it out.
-    LibriSpeech transcripts are uppercase, so the first corpus came out letter
-    by letter and 3.3 times too long (`results/m3_inflect_corpus.md`).
-    """
-    return text.capitalize() if text.isupper() else text
 
 
 def texts(subset: str, count: int) -> list[str]:
