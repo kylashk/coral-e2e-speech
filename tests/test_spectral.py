@@ -128,3 +128,29 @@ def test_the_magnitude_cannot_overflow_the_exponential():
     assert float(tf.reduce_min(log_magnitude)) >= LOG_FLOOR
     packed, _ = forward(TEST_CONFIG, weights, mels(8, seed=10))
     assert np.isfinite(packed.numpy()).all()
+
+
+def test_a_tap_sees_every_point_int8_has_to_cover():
+    seen = []
+    forward(TEST_CONFIG, init_weights(TEST_CONFIG, seed=11), mels(8, seed=12),
+            tap=lambda x, name: seen.append(name) or x)
+    blocks = [f"block{i}/{part}" for i in range(len(TEST_CONFIG.dilations))
+              for part in ("dilated", "pointwise", "sum")]
+    assert seen == ["prologue", *blocks]
+
+
+def test_an_identity_tap_changes_nothing():
+    weights = init_weights(TEST_CONFIG, seed=13)
+    plain, _ = forward(TEST_CONFIG, weights, mels(8, seed=14))
+    tapped, _ = forward(TEST_CONFIG, weights, mels(8, seed=14), tap=lambda x, name: x)
+    np.testing.assert_array_equal(plain.numpy(), tapped.numpy())
+
+
+def test_the_phase_heads_are_bounded_before_tanh():
+    """A wide pre-tanh range cost INT8 a 0.45 step where tanh spans about -2 to 2."""
+    from coral_speech.spectral import TANH_LIMIT
+
+    weights = init_weights(TEST_CONFIG, seed=15)
+    weights["cosine"] = weights["cosine"] * 500.0
+    parts, _ = forward(TEST_CONFIG, weights, mels(8, seed=16), return_parts=True)
+    assert float(tf.reduce_max(tf.abs(parts[1]))) <= np.tanh(TANH_LIMIT) + 1e-6

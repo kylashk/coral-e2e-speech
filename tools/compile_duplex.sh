@@ -7,12 +7,15 @@
 # results/m2_hardware.md. Compiled together, a pair that fits costs the same as
 # two accelerators (ADR 0008). Compiled separately, the two would evict each
 # other on every call.
+#
+#   VOCODER=build/vocoders/spectral_wide_chunk16.tflite OUT=build/duplex_spectral \
+#     ./tools/compile_duplex.sh
 set -euo pipefail
 
 IMAGE=coral-edgetpu-compiler
-OUT=build/duplex
+OUT=${OUT:-build/duplex}
 SEGMENT0=build/encoders/dual_tpu_chunk8_seg0.tflite
-VOCODER=build/vocoders/wide_mulaw_step95k_chunk16_pqmf-host_clip99.9.tflite
+VOCODER=${VOCODER:-build/vocoders/wide_mulaw_step95k_chunk16_pqmf-host_clip99.9.tflite}
 
 if [ "${REBUILD:-0}" = 1 ] || ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
   docker build --platform linux/amd64 -t "$IMAGE" -f docker/edgetpu-compiler.Dockerfile docker

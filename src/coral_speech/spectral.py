@@ -20,20 +20,15 @@ import numpy as np
 import tensorflow as tf
 
 from coral_speech.frontend import HOP_SAMPLES, N_FFT, WINDOW_SAMPLES
+from coral_speech.istft import BINS, LOG_CEIL, LOG_CENTRE, LOG_FLOOR, LOG_HALF_SPAN
 
-BINS = N_FFT // 2 + 1
-# The log magnitude is clamped to this range. Below the floor is silence, and
-# above the ceiling no speech magnitude exists at this window length, so the
-# bounds cost nothing real. They are not optional: an unbounded head feeds exp,
-# which overflowed to NaN inside 250 steps the first time this trained. The
-# range is also what an INT8 export has to cover, so training inside it is
-# what deployment will see. MINIMUM and MAXIMUM both map to the accelerator
-# (results/op_support.md).
-LOG_FLOOR = -11.5
-LOG_CEIL = 6.0
 # Where an untrained head starts: quiet, but not so quiet that it sits on the
 # floor where the clamp would stop its gradient.
 LOG_INIT = -5.0
+# The cosine and sine heads are clamped here before tanh. tanh(4) is 0.9993,
+# so this changes them by under 0.0007, and it narrows what INT8 has to cover
+# from about 117 to 8: unclamped, the tanh input moved in steps of 0.45.
+TANH_LIMIT = 4.0
 
 
 @dataclasses.dataclass(frozen=True)
@@ -155,7 +150,7 @@ def zero_states(config: SpectralConfig, batch: int = 1) -> list:
 
 
 def forward(config: SpectralConfig, weights: dict, mels, states: list | None = None,
-            return_parts: bool = False):
+            return_parts: bool = False, tap=None):
     """Mel frames to a packed spectrum. Pass states to stream; omit them for a segment.
 
     `mels` is (batch, 1, frames, n_mels). The result is (batch, 1, frames,
@@ -167,40 +162,61 @@ def forward(config: SpectralConfig, weights: dict, mels, states: list | None = N
     (`results/m3_phase.md`). Expanding it needs `exp`, which the compiler does
     not map, so the host expands before inverting, as mu-law expansion already
     happens there.
+
+    `tap(tensor, name)` is called at every point of the residual stream whose
+    range INT8 has to cover, and its result replaces the tensor. A recording tap
+    measures those ranges; a clipping tap bounds them. The heads need no tap:
+    their clamps already bound them. Without one the graph is unchanged.
     """
+    tap = tap or (lambda x, name: x)
     contexts = state_frames(config)
     if states is None:
         batch = tf.shape(mels)[0]
         states = [tf.zeros(tf.stack([batch, 1, frames, config.channels])) for frames in contexts]
     new_states = []
 
-    x = tf.nn.conv2d(mels, weights["prologue"], strides=1, padding="VALID") + weights["prologue_bias"]
+    def conv(x, kernel, dilation=1):
+        return tf.nn.conv2d(x, kernel, strides=1, padding="VALID", dilations=[1, 1, dilation, 1])
+
+    x = tap(conv(mels, weights["prologue"]) + weights["prologue_bias"], "prologue")
     for index, (dilation, block) in enumerate(zip(config.dilations, weights["blocks"])):
         buffered = tf.concat([states[index], tf.nn.relu(x)], axis=2)
         new_states.append(buffered[:, :, buffered.shape[2] - contexts[index] :, :])
-        h = tf.nn.conv2d(
-            buffered, block["dilated"], strides=1, padding="VALID", dilations=[1, 1, dilation, 1]
-        ) + block["dilated_bias"]
-        h = tf.nn.conv2d(tf.nn.relu(h), block["pointwise"], strides=1, padding="VALID")
-        x = x + h + block["pointwise_bias"]
+        h = tap(conv(buffered, block["dilated"], dilation) + block["dilated_bias"],
+                f"block{index}/dilated")
+        h = tap(conv(tf.nn.relu(h), block["pointwise"]) + block["pointwise_bias"],
+                f"block{index}/pointwise")
+        x = tap(x + h, f"block{index}/sum")
 
     activation = tf.nn.relu(x)
 
     def head(name):
-        return tf.nn.conv2d(
-            activation, weights[name], strides=1, padding="VALID"
-        ) + weights[f"{name}_bias"]
+        return conv(activation, weights[name]) + weights[f"{name}_bias"]
 
     # tanh bounds the angle components to the unit square, which is the range
     # INT8 covers without clipping. They are not normalised to the unit circle:
     # the magnitude head owns the scale.
     log_magnitude = tf.clip_by_value(head("magnitude") + LOG_INIT, LOG_FLOOR, LOG_CEIL)
-    cosine, sine = tf.tanh(head("cosine")), tf.tanh(head("sine"))
+    cosine, sine = (
+        tf.tanh(tf.clip_by_value(head(name), -TANH_LIMIT, TANH_LIMIT)) for name in ("cosine", "sine")
+    )
     if return_parts:
         return (log_magnitude, cosine, sine), new_states
 
     magnitude = tf.exp(log_magnitude)
     return tf.concat([magnitude * cosine, magnitude * sine], axis=3), new_states
+
+
+def pack(log_magnitude, cosine, sine):
+    """The three heads as one tensor whose every channel spans [-1, 1], for export.
+
+    One output keeps the runtime's single-output session, and one INT8 tensor
+    has one scale. Mapping the log magnitude's clamp range onto [-1, 1], where
+    tanh already puts cosine and sine, gives it the same step it would get as a
+    tensor of its own. `istft.unpack` inverts this on the host.
+    """
+    scaled = (log_magnitude - LOG_CENTRE) / LOG_HALF_SPAN
+    return tf.concat([scaled, cosine, sine], axis=3)
 
 
 # Sized to sit beside the ASR encoder, as the waveform vocoder was. TINY exists

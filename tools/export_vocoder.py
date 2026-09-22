@@ -120,8 +120,8 @@ def calibration(config, weights, subset: str, utterances: int, chunk_frames: int
     return generate
 
 
-def measure_clip_limits(config, weights, subset, utterances, chunk_frames, percentile) -> dict:
-    """The absolute value at `percentile` for every tap point, streaming training audio."""
+def clip_limits(run, percentile: float) -> dict:
+    """The absolute value at `percentile` for every tap point `run(tap)` passes through."""
     histograms = {}
 
     def record(x, name):
@@ -129,8 +129,7 @@ def measure_clip_limits(config, weights, subset, utterances, chunk_frames, perce
         counts += np.bincount(np.searchsorted(BINS, np.abs(x.numpy()).ravel()), minlength=len(BINS) + 1)
         return x
 
-    for _ in calibration(config, weights, subset, utterances, chunk_frames, "host", record)():
-        pass
+    run(record)
     limits = {}
     for name, counts in histograms.items():
         position = np.searchsorted(np.cumsum(counts), percentile / 100 * counts.sum())
@@ -167,8 +166,12 @@ def main() -> None:
     tap, limits, suffix = None, None, ""
     if args.clip_percentile:
         assert args.calibrate, "clip limits are measured on the calibration audio"
-        limits = measure_clip_limits(config, weights, args.calibrate, args.calibration_utterances,
-                                     args.chunk_frames, args.clip_percentile)
+        def run(tap):
+            for _ in calibration(config, weights, args.calibrate, args.calibration_utterances,
+                                 args.chunk_frames, "host", tap)():
+                pass
+
+        limits = clip_limits(run, args.clip_percentile)
         tap, suffix = clipping_tap(limits), f"_clip{args.clip_percentile:g}"
         widest = sorted(limits.items(), key=lambda item: -item[1])[:5]
         print("widest clip limits: " + ", ".join(f"{name} {value:.1f}" for name, value in widest))

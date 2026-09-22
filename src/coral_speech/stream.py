@@ -21,6 +21,7 @@ from coral_speech.frontend import (
     CausalNormaliser,
     log_mel,
 )
+from coral_speech.istft import StreamingInverse, unpack
 from coral_speech.synthesis import StreamingSynthesis
 
 
@@ -139,6 +140,39 @@ class LiveVocoder:
             companded = self.session.push(chunk[None, None].astype(np.float32))[0, 0]
             pieces.append(self.synthesiser.push(expand(companded, self.mu) if self.mu else companded))
         return np.concatenate(pieces) if pieces else np.zeros(0, dtype=np.float32)
+
+
+class LiveSpectralVocoder:
+    """Log-mel frames to audio through the spectral vocoder, one whole chunk at a time.
+
+    The accelerator returns each frame's log magnitude, cosine and sine packed
+    into one tensor; the host unpacks, expands and inverts them
+    (`coral_speech.istft`). Normalisation is the corpus prior, as for
+    LiveVocoder.
+    """
+
+    def __init__(self, session, chunk_frames: int, prior):
+        mean, variance = prior
+        self.session = session
+        self.chunk_frames = chunk_frames
+        self.mean, self.std = mean, np.sqrt(variance)
+        self.pending = np.zeros((0, len(mean)), dtype=np.float32)
+        self.inverse = StreamingInverse()
+
+    def push(self, mels: np.ndarray) -> np.ndarray:
+        """Appends (frames, n_mels) log-mel and returns the audio completed chunks allow."""
+        self.pending = np.concatenate([self.pending, mels])
+        pieces = []
+        while self.pending.shape[0] >= self.chunk_frames:
+            chunk = (self.pending[: self.chunk_frames] - self.mean) / self.std
+            self.pending = self.pending[self.chunk_frames :]
+            packed = self.session.push(chunk[None, None].astype(np.float32))[0, 0]
+            pieces.append(self.inverse.push(*unpack(packed)))
+        return np.concatenate(pieces) if pieces else np.zeros(0, dtype=np.float32)
+
+    def flush(self) -> np.ndarray:
+        """The last frame's overlap. Frames short of a whole chunk are dropped."""
+        return self.inverse.flush()
 
 
 def paced_blocks(audio: np.ndarray, block_samples: int):
