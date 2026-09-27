@@ -140,11 +140,12 @@ def main() -> None:
     g2p = phonemise(server, name, speakable(heard))
     phonemised_at = time.perf_counter()
     pieces, frames, first_audio_at = [], 0, None
-    for mels in speaker.speak(np.array(g2p["phonemes"])):
-        frames += mels.shape[0]
-        pieces.append(vocoder.push(mels * std + mean))
-        if pieces[-1].size and first_audio_at is None:
-            first_audio_at = time.perf_counter()
+    for phonemes in g2p["pieces"]:
+        for mels in speaker.speak(np.array(phonemes)):
+            frames += mels.shape[0]
+            pieces.append(vocoder.push(mels * std + mean))
+            if pieces[-1].size and first_audio_at is None:
+                first_audio_at = time.perf_counter()
     pieces.append(vocoder.push(silence))
     first_audio_at = first_audio_at or time.perf_counter()
     pieces.append(vocoder.flush())
@@ -177,7 +178,7 @@ def main() -> None:
         "asr_block_p50_ms": round(float(np.median(spent)), 2),
         "asr_block_p99_ms": round(float(np.percentile(spent, 99)), 2),
         "phonemiser_load_s": load_seconds,
-        "phonemes": len(g2p["phonemes"]),
+        "phonemes": [len(p) for p in g2p["pieces"]],
         "phonemes_dropped": g2p["dropped"],
         "phonemise_ms": round((phonemised_at - heard_at) * 1000, 1),
         "first_reply_audio_after_input_ends_ms": round((first_audio_at - released) * 1000, 1),

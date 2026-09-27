@@ -7,11 +7,13 @@ venv cannot load, so like `inflect_server.py` this runs as its own process and
 imports nothing from `coral_speech`. It loads no model, only the frontend.
 
 Once warm it prints `{"ready": true, ...}`, then answers each `{"id", "text"}`
-line on stdin with `{"id", "phonemes", "dropped", "g2p_seconds"}`: symbol ids
-without Inflect's blanks, which is what the model reads. espeak can emit symbols
-outside Inflect's set, such as a nasal tilde; the corpus skipped those
-sentences, and here they are dropped and counted. Text is phonemised verbatim,
-so casing is the caller's job, as for `inflect_server.py`.
+line on stdin with `{"id", "pieces", "dropped", "g2p_seconds"}`. Text is split
+where Inflect splits it, at 280 characters, the longest the corpus holds, and
+each piece is a list of symbol ids without Inflect's blanks, which is what the
+model reads. espeak can emit symbols outside Inflect's set, such as a nasal
+tilde; the corpus skipped those sentences, and here they are dropped and
+counted. Text is phonemised verbatim, so casing is the caller's job, as for
+`inflect_server.py`.
 """
 
 import argparse
@@ -34,7 +36,7 @@ def main() -> None:
 
     began = time.perf_counter()
     sys.path.insert(0, str(pathlib.Path(args.model_dir) / "onnx"))
-    from inference_onnx import SYMBOL_TO_ID, run_vits_frontend
+    from inference_onnx import SYMBOL_TO_ID, run_vits_frontend, split_text
 
     run_vits_frontend("Warming up.")
     ready = {"ready": True, "load_seconds": round(time.perf_counter() - began, 3)}
@@ -43,12 +45,15 @@ def main() -> None:
     for line in sys.stdin:
         request = json.loads(line)
         began = time.perf_counter()
-        symbols = run_vits_frontend(request["text"]).phoneme_text
-        phonemes = [SYMBOL_TO_ID[s] for s in symbols if s in SYMBOL_TO_ID]
+        pieces, dropped = [], 0
+        for text in split_text(request["text"]):
+            symbols = run_vits_frontend(text).phoneme_text
+            pieces.append([SYMBOL_TO_ID[s] for s in symbols if s in SYMBOL_TO_ID])
+            dropped += len(symbols) - len(pieces[-1])
         print(json.dumps({
             "id": request["id"],
-            "phonemes": phonemes,
-            "dropped": len(symbols) - len(phonemes),
+            "pieces": pieces,
+            "dropped": dropped,
             "g2p_seconds": round(time.perf_counter() - began, 4),
         }), file=protocol, flush=True)
 
