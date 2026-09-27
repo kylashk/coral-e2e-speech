@@ -2,13 +2,15 @@
 
 The input is played in 80ms blocks at the speed it was spoken, and the ASR
 encoder transcribes it on both Corals, as in duplex.py. When the input ends,
-the transcript goes to a text-to-speech stand-in, Inflect-Micro-v2 on the Pi's
-CPU (`tools/inflect_server.py`). Its audio becomes log-mel and then speech
-again through the spectral vocoder on the first Coral.
+Inflect's frontend turns the transcript into phonemes (`tools/phoneme_server.py`),
+the text-to-mel model on the second Coral speaks them a decoder chunk at a time
+(ADR 0011), and the spectral vocoder on the first turns each chunk into audio.
+The reply starts as soon as its first vocoder chunk is ready, not when the
+sentence is done.
 
-Inflect stands in for a text-to-mel model that does not exist yet (M4), so its
-stage is the one part of this chain that is not on the accelerators. The reply
-repeats the transcript, so recognition errors are audible in the output.
+The reply repeats the transcript, so recognition errors are audible in the
+output. The reply is then transcribed again, and its word error rate against
+what was heard scores whether it said what it meant to.
 """
 
 import argparse
@@ -27,43 +29,43 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "src"))
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from coral_speech.data import ROOT, load_manifest
 from coral_speech.decode import word_error_rate
-from coral_speech.frontend import HOP_SAMPLES, SAMPLE_RATE, corpus_prior, log_mel
+from coral_speech.frontend import HOP_SAMPLES, SAMPLE_RATE, WINDOW_SAMPLES, corpus_prior, log_mel
 from coral_speech.lm import NgramLM
 from coral_speech.runtime import StreamingPipeline, StreamingSession
+from coral_speech.speak import Speaker
 from coral_speech.stream import FrameAssembler, LiveSpectralVocoder, LiveTranscriber, paced_blocks
 from coral_speech.text import speakable
 from transcribe import make_interpreter
 
 
-def start_speaker(args, out_dir: pathlib.Path):
-    """Starts the Inflect stand-in and waits until it is loaded and warm."""
+def start_phonemiser(args):
+    """Starts Inflect's frontend in its own venv and waits until it is warm."""
     server = subprocess.Popen(
-        [args.tts_python, args.tts_server, "--model-dir", args.tts_model_dir,
-         "--out-dir", str(out_dir)],
+        [args.g2p_python, args.g2p_server, "--model-dir", args.inflect_dir],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
     )
     ready = json.loads(server.stdout.readline())
-    assert ready.get("ready"), f"the speech stand-in did not start: {ready}"
+    assert ready.get("ready"), f"the phonemiser did not start: {ready}"
     return server, ready["load_seconds"]
 
 
-def speak(server, name: str, text: str) -> dict:
+def phonemise(server, name: str, text: str) -> dict:
     server.stdin.write(json.dumps({"id": name, "text": text}) + "\n")
     server.stdin.flush()
     return json.loads(server.stdout.readline())
 
 
-def mel_distance(a: np.ndarray, b: np.ndarray) -> float:
-    n = min(a.size, b.size)
-    return float(np.mean(np.abs(log_mel(a[:n]) - log_mel(b[:n]))))
-
-
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--asr-model", action="append", required=True, help="segment 0, then segment 1")
+    parser.add_argument("--asr-model", action="append", required=True,
+                        help="segment 0 (co-compiled with the vocoder), then segment 1 (with text-to-mel)")
     parser.add_argument("--asr-device", action="append", help="defaults to usb:0 then usb:1")
     parser.add_argument("--vocoder-model", required=True, help="spectral vocoder, co-compiled with segment 0")
     parser.add_argument("--vocoder-device", default="usb:0")
+    parser.add_argument("--encoder-model", required=True, help="text-to-mel encoder, co-compiled with segment 1")
+    parser.add_argument("--decoder-model", required=True, help="text-to-mel decoder, co-compiled with segment 1")
+    parser.add_argument("--text-to-mel-device", default="usb:1")
+    parser.add_argument("--lookahead", type=int, default=16, help="the decoder's trained output delay")
     parser.add_argument("--wav", help="16kHz mono file; otherwise --index picks from --subset")
     parser.add_argument("--reference-text", default="", help="transcript of --wav, for word error rate")
     parser.add_argument("--subset", default="dev-clean")
@@ -76,36 +78,37 @@ def main() -> None:
     parser.add_argument("--asr-chunk", type=int, default=8)
     parser.add_argument("--vocoder-chunk", type=int, default=16)
     parser.add_argument("--blank", type=int, default=1023)
-    parser.add_argument("--tts-python", default=os.path.expanduser("~/inflect-onnx-venv/bin/python"))
-    parser.add_argument("--tts-server", default="tools/inflect_server.py")
-    parser.add_argument("--tts-model-dir", default=os.path.expanduser("~/Inflect-Micro-v2-ONNX"))
+    parser.add_argument("--g2p-python", default=os.path.expanduser("~/inflect-onnx-venv/bin/python"))
+    parser.add_argument("--g2p-server", default="tools/phoneme_server.py")
+    parser.add_argument("--inflect-dir", default=os.path.expanduser("~/Inflect-Micro-v2-ONNX"))
     parser.add_argument("--out", default="build/a2a_out")
-    parser.add_argument("--results", default="results/m3_a2a.jsonl")
+    parser.add_argument("--results", default="results/m4_a2a.jsonl")
     args = parser.parse_args()
 
     out = pathlib.Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     # Started before anything is timed, so its load is reported on its own.
-    server, load_seconds = start_speaker(args, out / "tts")
+    server, load_seconds = start_phonemiser(args)
 
     devices = args.asr_device or [f"usb:{i}" for i in range(len(args.asr_model))]
     assert len(devices) == len(args.asr_model), "give one --asr-device per --asr-model"
     prior = corpus_prior()
-    transcriber = LiveTranscriber(
-        StreamingPipeline([StreamingSession(make_interpreter(m, d)) for m, d in zip(args.asr_model, devices)]),
-        spm.SentencePieceProcessor(model_file=args.tokenizer),
-        args.asr_chunk,
-        args.blank,
-        lm=NgramLM.load(args.lm) if args.beam else None,
-        beam_width=args.beam,
-        alpha=args.alpha,
-        beta=args.beta,
-        prior=prior,
+    mean, std = prior[0], np.sqrt(prior[1])
+    pipeline = StreamingPipeline([StreamingSession(make_interpreter(m, d)) for m, d in zip(args.asr_model, devices)])
+    tokenizer = spm.SentencePieceProcessor(model_file=args.tokenizer)
+    lm = NgramLM.load(args.lm) if args.beam else None
+    listener = lambda: LiveTranscriber(pipeline, tokenizer, args.asr_chunk, args.blank, lm=lm,
+                                       beam_width=args.beam, alpha=args.alpha, beta=args.beta, prior=prior)
+    speaker = Speaker(
+        make_interpreter(args.encoder_model, args.text_to_mel_device),
+        StreamingSession(make_interpreter(args.decoder_model, args.text_to_mel_device)),
+        args.lookahead,
     )
     vocoder = LiveSpectralVocoder(
         StreamingSession(make_interpreter(args.vocoder_model, args.vocoder_device)), args.vocoder_chunk, prior,
     )
-    assembler = FrameAssembler(args.asr_chunk)
+    # The vocoder runs whole chunks only, so the reply ends on a chunk of silence.
+    silence = log_mel(np.zeros(WINDOW_SAMPLES + (args.vocoder_chunk - 1) * HOP_SAMPLES, np.float32))
 
     if args.wav:
         audio, rate = soundfile.read(args.wav, dtype="float32")
@@ -119,9 +122,10 @@ def main() -> None:
     block_samples = args.asr_chunk * HOP_SAMPLES
     budget_ms = block_samples / SAMPLE_RATE * 1000
     print(f"{audio.size / SAMPLE_RATE:.1f}s in {budget_ms:.0f}ms blocks, ASR on {', '.join(devices)}, "
-          f"vocoder on {args.vocoder_device}, speech stand-in warm in {load_seconds:.1f}s", flush=True)
+          f"text-to-mel on {args.text_to_mel_device}, vocoder on {args.vocoder_device}, "
+          f"phonemiser warm in {load_seconds:.1f}s", flush=True)
 
-    spent = []
+    transcriber, assembler, spent = listener(), FrameAssembler(args.asr_chunk), []
     for block, late in paced_blocks(audio, block_samples):
         began = time.perf_counter()
         released = began - late
@@ -133,26 +137,29 @@ def main() -> None:
     assert heard, "heard nothing, so there is nothing to say back"
     print(f"heard: {heard}", flush=True)
 
-    spoken = speak(server, name, speakable(heard))
-    spoken_at = time.perf_counter()
-    synthesised, rate = soundfile.read(spoken["wav"], dtype="float32")
-    assert rate == SAMPLE_RATE
-
-    # A chunk of trailing silence, so the last real frames complete a chunk
-    # instead of being dropped as a partial one.
-    padded = np.concatenate([synthesised, np.zeros(args.vocoder_chunk * HOP_SAMPLES, np.float32)])
-    mels = log_mel(padded)
-    pieces, first_audio_at = [], None
-    for start in range(0, mels.shape[0], args.vocoder_chunk):
-        piece = vocoder.push(mels[start : start + args.vocoder_chunk])
-        if piece.size and first_audio_at is None:
+    g2p = phonemise(server, name, speakable(heard))
+    phonemised_at = time.perf_counter()
+    pieces, frames, first_audio_at = [], 0, None
+    for mels in speaker.speak(np.array(g2p["phonemes"])):
+        frames += mels.shape[0]
+        pieces.append(vocoder.push(mels * std + mean))
+        if pieces[-1].size and first_audio_at is None:
             first_audio_at = time.perf_counter()
-        pieces.append(piece)
+    pieces.append(vocoder.push(silence))
+    first_audio_at = first_audio_at or time.perf_counter()
     pieces.append(vocoder.flush())
-    vocoded_at = time.perf_counter()
-    reply = np.concatenate(pieces)[: synthesised.size]
+    spoken_at = time.perf_counter()
+    reply = np.concatenate(pieces)[: frames * HOP_SAMPLES]
     server.stdin.close()
     server.wait()
+
+    # The ASR commits its last word late; a second of silence lets it (round_trip.py).
+    pipeline.reset()
+    echo = listener()
+    padded = np.concatenate([reply, np.zeros(SAMPLE_RATE, np.float32)])
+    for start in range(0, padded.size, block_samples):
+        echo.push(padded[start : start + block_samples])
+    reply_heard = echo.transcript()
 
     soundfile.write(out / f"{name}_input.wav", audio, SAMPLE_RATE)
     soundfile.write(out / f"{name}_reply.wav", reply, SAMPLE_RATE)
@@ -161,18 +168,23 @@ def main() -> None:
     summary = {
         "input": name,
         "seconds": round(audio.size / SAMPLE_RATE, 1),
+        "encoder": pathlib.Path(args.encoder_model).name,
+        "decoder": pathlib.Path(args.decoder_model).name,
         "vocoder": pathlib.Path(args.vocoder_model).name,
         "heard": heard,
         "blocks": int(spent.size),
         "missed_deadline": int((spent > budget_ms).sum()),
         "asr_block_p50_ms": round(float(np.median(spent)), 2),
         "asr_block_p99_ms": round(float(np.percentile(spent, 99)), 2),
-        "speech_standin_load_s": load_seconds,
-        "speech_standin_ms": round((spoken_at - heard_at) * 1000, 1),
+        "phonemiser_load_s": load_seconds,
+        "phonemes": len(g2p["phonemes"]),
+        "phonemes_dropped": g2p["dropped"],
+        "phonemise_ms": round((phonemised_at - heard_at) * 1000, 1),
         "first_reply_audio_after_input_ends_ms": round((first_audio_at - released) * 1000, 1),
         "reply_seconds": round(reply.size / SAMPLE_RATE, 2),
-        "vocoder_real_time_factor": round((vocoded_at - spoken_at) / (reply.size / SAMPLE_RATE), 3),
-        "reply_vs_standin_mel": round(mel_distance(synthesised, reply), 4),
+        "speech_real_time_factor": round((spoken_at - phonemised_at) / (reply.size / SAMPLE_RATE), 3),
+        "reply_heard": reply_heard,
+        "reply_wer_against_heard": round(word_error_rate([heard], [reply_heard])["wer"], 4),
     }
     if reference:
         summary["reference"] = reference
