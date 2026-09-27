@@ -139,8 +139,27 @@ listening question.
 "PLASMOID" as "PLAZA", "MANTELISH" as "MANTLE IS". That error is shared by all
 three rows and is part of the 9.9% floor.
 
-**One two-word reply lost its last syllable.** "YES CHARCOAL" came back as
-"YES CHARCO". Whether M4 dropped the final /l/ or the ASR did is unverified.
+**One two-word reply lost its last syllable, and M4's mel lost it.** "YES
+CHARCOAL" came back as "YES CHARCO". On the Mac, the same ASR hears Inflect
+saying it correctly, and still hears it correctly after our vocoder, so neither
+the ASR nor the vocoder drops it. M4's durations are not the cause either: they
+match Inflect's to within one frame per phoneme, except the final /l/, which
+gets 7 frames to Inflect's 9. What remains is the mel M4 draws for that
+syllable.
+
+Short text is not the cause, though the corpus gives reason to suspect it:
+LibriSpeech sentences have a median of 204 phonemes, and only 51 of 9,798 have
+fewer than 30, where this reply has 15. Speaking the first two and first four
+words of each held-out sentence, Inflect at noise scale 0.33 against M4, both
+through the same ASR on the Mac (`m4_short_phrases.jsonl`, a one-off
+measurement whose scripts are not in `tools/`):
+
+| words per phrase | Inflect's audio | Inflect's log-mel through our vocoder | M4 through our vocoder |
+|---|---|---|---|
+| 2, 400 words | 17.5% | 20.3% | 17.5% |
+| 4, 800 words | 14.3% | 16.0% | 13.5% |
+
+On short phrases M4 is as intelligible as Inflect's own audio.
 
 **It speaks in Inflect's voice**, with Inflect's prosody, and only from
 LibriSpeech-style text: uppercase, no punctuation.

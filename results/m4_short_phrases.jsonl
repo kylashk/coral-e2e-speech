@@ -1,0 +1,6 @@
+{"words_per_phrase": 2, "condition": "spoken", "phrases": 200, "wer": 0.175, "errors": 70, "words": 400}
+{"words_per_phrase": 2, "condition": "teacher", "phrases": 200, "wer": 0.175, "errors": 70, "words": 400}
+{"words_per_phrase": 2, "condition": "vocoded", "phrases": 200, "wer": 0.2025, "errors": 81, "words": 400}
+{"words_per_phrase": 4, "condition": "spoken", "phrases": 200, "wer": 0.135, "errors": 108, "words": 800}
+{"words_per_phrase": 4, "condition": "teacher", "phrases": 200, "wer": 0.1425, "errors": 114, "words": 800}
+{"words_per_phrase": 4, "condition": "vocoded", "phrases": 200, "wer": 0.16, "errors": 128, "words": 800}
