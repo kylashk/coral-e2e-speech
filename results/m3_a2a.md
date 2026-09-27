@@ -16,7 +16,7 @@ reply repeats the transcript, so recognition errors are audible.
 |---|---|
 | `usb:0` | ASR segment 0 and the spectral vocoder, co-compiled |
 | `usb:1` | ASR segment 1 |
-| CPU, 2 threads | Inflect ONNX, its own process and venv (`tools/inflect_server.py`) |
+| CPU, 2 threads | Inflect ONNX, its own process and venv (`tools/inflect_server.py` at faa6a5f; removed once M4 replaced it) |
 | CPU | log-mel frontend, beam search, and the vocoder's `exp` and inverse transform |
 
 Inflect runs in its own process because its ONNX export needs numpy 2 and the

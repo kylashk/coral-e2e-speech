@@ -99,5 +99,5 @@ Synthesised with Inflect-Micro-v2 in its ONNX form (seed 7, variation 0.667,
 speakable casing) and resampled to 16kHz. Calibration: 16 sentences drawn with
 seed 0 from the first 2,603 dev-clean rows, the vocoder's training split.
 Evaluation: the first 16 of the last 100, its held-out split. The script that
-made them ran outside the repository; `tools/inflect_server.py` can regenerate
-them.
+made them ran outside the repository; `tools/inflect_server.py` at commit
+faa6a5f can regenerate them.

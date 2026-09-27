@@ -3,7 +3,7 @@
 The text-to-mel model was distilled on the symbols Inflect's own frontend makes
 (espeak through phonemizer), so the Pi has to make the same ones. That frontend
 lives in the Inflect venv beside numpy 2 and onnxruntime, which the project's Pi
-venv cannot load, so like `inflect_server.py` this runs as its own process and
+venv cannot load, so this runs as its own process in the Inflect venv and
 imports nothing from `coral_speech`. It loads no model, only the frontend.
 
 Once warm it prints `{"ready": true, ...}`, then answers each `{"id", "text"}`
@@ -12,8 +12,8 @@ where Inflect splits it, at 280 characters, the longest the corpus holds, and
 each piece is a list of symbol ids without Inflect's blanks, which is what the
 model reads. espeak can emit symbols outside Inflect's set, such as a nasal
 tilde; the corpus skipped those sentences, and here they are dropped and
-counted. Text is phonemised verbatim, so casing is the caller's job, as for
-`inflect_server.py`.
+counted. Text is phonemised verbatim, so casing is the caller's job: espeak
+spells all-caps words out letter by letter (`coral_speech.text.speakable`).
 """
 
 import argparse
