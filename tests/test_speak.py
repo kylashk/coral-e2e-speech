@@ -64,6 +64,15 @@ def test_speaking_twice_starts_from_silence_each_time():
     np.testing.assert_allclose(again, first, atol=1e-6)
 
 
+def test_int8_decoder_states_come_back_at_the_scale_they_went_in():
+    """The runtime feeds state outputs back as raw INT8, so each pair must share quantisation."""
+    concrete, signature = build_decoder(CONFIG, weights_that_last(), CHUNK)
+    model = convert(concrete, signature, random_representative(signature))
+    session = StreamingSession(tf.lite.Interpreter(model_content=model))
+    for state_in, state_out in zip(session.inputs[1:], session.outputs[1:]):
+        assert state_in["quantization"] == state_out["quantization"]
+
+
 def test_the_int8_models_use_only_ops_the_accelerator_maps():
     """No GATHER: the embedding is a convolution over one-hot input (ADR 0011)."""
     weights = weights_that_last()
