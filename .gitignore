@@ -11,3 +11,5 @@ build/
 !results/*.jsonl
 assets/lm/
 checkpoints/
+.venv-teacher/
+data/distil/

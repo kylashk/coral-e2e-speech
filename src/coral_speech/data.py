@@ -23,9 +23,10 @@ def corpus_root(subset: str) -> pathlib.Path:
     Each corpus gets its own directory rather than being filed under
     LibriSpeech. Audio paths inside a manifest are relative to the root its
     subset resolves to. `inflect` holds speech synthesised by another model,
-    used to test whether the target audio is what limits the vocoder.
+    used to test whether the target audio is what limits the vocoder, and
+    `distil` the same teacher's tokens, durations and speech for text-to-mel.
     """
-    for name in ("ljspeech", "inflect"):
+    for name in ("ljspeech", "inflect", "distil"):
         if subset.startswith(name):
             return pathlib.Path(f"data/{name}")
     return ROOT
