@@ -59,8 +59,10 @@ stream 1.16MiB from host memory on every call: co-compiling three models
 leaves far less than the 1.45MiB segment 1 leaves alone. Beside segment 0 and
 the vocoder instead, they stream 1.02MiB and push both of those slightly
 off-chip too. Streaming 1.17MiB cost segment 0 4.55ms a call
-(`results/m3_coresidency.md`), so this is about 2.5ms per 160ms decoder chunk
-and 2ms per sentence for the encoder. That is the price of keeping every model
+(`results/m3_coresidency.md`), which predicted about 2.5ms per 160ms decoder
+chunk and 2ms per sentence for the encoder. Measured on the Pi, streaming takes
+the decoder from 2.22 to 4.88ms a chunk and the encoder from 6.00 to 6.45ms a
+sentence (`results/m4_text_to_mel.md`). That is the price of keeping every model
 resident, so the system can listen while it speaks. Swapping segment 1 out
 while speaking would cache the whole model, at a reload at every turn and no
 barge-in.
@@ -87,7 +89,8 @@ decides.
 
 - The model speaks with one voice, Inflect's, and inherits its prosody.
 - The host needs espeak-ng and the frontend in whatever process phonemises. On
-  the Pi that is currently only the Inflect venv, which is numpy 2.
+  the Pi that is only the Inflect venv, which is numpy 2, so
+  `tools/phoneme_server.py` runs the frontend there as its own process.
 - Training needs a GPU: TensorFlow has no CPU gradient for dilated convolutions.
 - Durations are converted from Inflect's 10.67ms frames to ours by assigning
   each of our frames to the token whose time span holds its centre, so they sum
@@ -118,8 +121,3 @@ adopt it: it ships no integer-quantised export and does not stream.
 
 **Characters instead of phonemes.** No espeak dependency, but English spelling
 would spend a small model's capacity on pronunciation.
-
-## Unverified
-
-- The streaming cost per call is extrapolated from segment 0's, which streamed
-  a similar amount. It is measured on the Pi once there are trained weights.

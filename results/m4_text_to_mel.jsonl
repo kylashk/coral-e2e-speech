@@ -1,0 +1,13 @@
+{"step": 5000, "eval_mel": 0.1563, "eval_duration": 0.0094, "eval_frames_off_per_phoneme": 0.421, "eval_length_off": 0.0373}
+{"step": 10000, "eval_mel": 0.1468, "eval_duration": 0.0094, "eval_frames_off_per_phoneme": 0.407, "eval_length_off": 0.0536}
+{"step": 15000, "eval_mel": 0.1449, "eval_duration": 0.009, "eval_frames_off_per_phoneme": 0.393, "eval_length_off": 0.0466}
+{"step": 20000, "eval_mel": 0.15, "eval_duration": 0.009, "eval_frames_off_per_phoneme": 0.427, "eval_length_off": 0.0142}
+{"step": 25000, "eval_mel": 0.1429, "eval_duration": 0.0088, "eval_frames_off_per_phoneme": 0.399, "eval_length_off": 0.0329}
+{"step": 30000, "eval_mel": 0.1388, "eval_duration": 0.0087, "eval_frames_off_per_phoneme": 0.395, "eval_length_off": 0.0365}
+{"step": 35000, "eval_mel": 0.1384, "eval_duration": 0.0086, "eval_frames_off_per_phoneme": 0.39, "eval_length_off": 0.0372}
+{"step": 40000, "eval_mel": 0.1378, "eval_duration": 0.0087, "eval_frames_off_per_phoneme": 0.394, "eval_length_off": 0.0364}
+{"step": 45000, "eval_mel": 0.1376, "eval_duration": 0.0087, "eval_frames_off_per_phoneme": 0.4, "eval_length_off": 0.0279}
+{"step": 50000, "eval_mel": 0.1375, "eval_duration": 0.0086, "eval_frames_off_per_phoneme": 0.392, "eval_length_off": 0.0349}
+{"step": 55000, "eval_mel": 0.1374, "eval_duration": 0.0086, "eval_frames_off_per_phoneme": 0.393, "eval_length_off": 0.0343}
+{"step": 60000, "eval_mel": 0.1373, "eval_duration": 0.0086, "eval_frames_off_per_phoneme": 0.393, "eval_length_off": 0.0337}
+{"config": "default", "subset": "distil-train", "steps": 60000}
