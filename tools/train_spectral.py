@@ -22,8 +22,8 @@ phase, so it is not a selector and will not approach zero on a corpus.
 --quantise trains through the rounding the INT8 export does
 (`coral_speech.quantize`): every convolution's weights rounded per output
 channel, and every residual-stream tap rounded to 8 bits over the limits in a
-.clip.json. --init-from starts that from a trained checkpoint's generator and
-discriminator, with fresh optimisers and the step count at zero.
+.clip.json. --init-from continues a trained checkpoint's generator,
+discriminator and both optimisers, with the step count at zero.
 
 Needs a GPU: TensorFlow has no CPU gradient for dilated convolutions.
 """
@@ -125,9 +125,11 @@ def main() -> None:
         checkpoint.restore(manager.latest_checkpoint).expect_partial()
         print(f"resumed from {manager.latest_checkpoint} at step {int(step_counter)}", flush=True)
     elif args.init_from:
-        # The optimisers and step are left out, so the schedule restarts and
-        # Adam's moments from the float run do not steer the fine-tune.
-        tf.train.Checkpoint(weights=variables, discriminator=d_variables).restore(
+        # The optimisers come too: restarted, fresh Adam moments at 5e-5 cost
+        # the float model 0.10 mel in 2,500 steps. The step is left out, so this
+        # run's schedule starts at zero.
+        tf.train.Checkpoint(weights=variables, discriminator=d_variables, optimiser=optimiser,
+                            d_optimiser=d_optimiser).restore(
             args.init_from).expect_partial().assert_existing_objects_matched()
         print(f"fine-tuning from {args.init_from}", flush=True)
 
