@@ -57,9 +57,11 @@ case "$CORPUS" in
     ;;
   distil)
     # Synthesised where the teacher runs and uploaded (tools/distil_inflect.py),
-    # so there is nothing to fetch, only something to check.
+    # so there is nothing to fetch. The text-to-mel trainer reads the wavs; the
+    # vocoder trainer reads crops from the memmap.
     for subset in distil-train distil-dev; do
       [ -f "data/distil/$subset.jsonl" ] || { echo "data/distil/$subset.jsonl missing: upload the corpus first" >&2; exit 1; }
+      [ -f "data/distil/$subset.audio.i16" ] || .venv/bin/python tools/precompute_audio.py --subset "$subset" --workers 16
     done
     ;;
   *) echo "unknown CORPUS: $CORPUS (expected librispeech, ljspeech or distil)" >&2; exit 2 ;;

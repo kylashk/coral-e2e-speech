@@ -9,7 +9,10 @@ map to the accelerator (ADR 0010), so they run on the host in
 --clip-percentile bounds every residual-stream tap at that percentile of its
 absolute value on the calibration audio. The last block's sum reaches 262
 while its 99.9th percentile is 59 and its median 2, so unclipped its INT8 step
-is 1.67.
+is 1.67. --clip-limits reuses limits instead, such as the ones a
+quantisation-aware run trained against. Either way each tap is a FakeQuant op
+(`coral_speech.quantize`), because the converter did not carry a plain clip's
+range into the pointwise convolutions.
 """
 
 import argparse
@@ -26,7 +29,8 @@ from coral_speech.encoder import to_variables, trainable
 from coral_speech.frontend import corpus_prior
 from coral_speech.spectral import ALL, forward, init_weights, pack, state_frames, zero_states
 from export_encoder import convert, random_representative
-from export_vocoder import OUT_DIR, clip_limits, clipping_tap, utterance_mels
+from coral_speech.quantize import fake_quant_tap
+from export_vocoder import OUT_DIR, clip_limits, utterance_mels
 
 
 def load_weights(config, checkpoint: str | None):
@@ -83,13 +87,20 @@ def main() -> None:
              "model is calibrated on noise and is valid for timing only",
     )
     parser.add_argument("--calibration-utterances", type=int, default=16)
-    parser.add_argument("--clip-percentile", type=float, help="e.g. 99.9; measured on --calibrate audio")
+    clipping = parser.add_mutually_exclusive_group()
+    clipping.add_argument("--clip-percentile", type=float, help="e.g. 99.9; measured on --calibrate audio")
+    clipping.add_argument("--clip-limits", help="a .clip.json to reuse, e.g. the one training quantised against")
+    parser.add_argument("--name", help="output file name without extension, for one of several checkpoints")
     args = parser.parse_args()
 
     config = ALL[args.config]
     weights = load_weights(config, args.checkpoint)
 
     tap, limits, suffix = None, None, ""
+    if args.clip_limits:
+        assert args.name, "name the export: reused limits say nothing about which checkpoint this is"
+        limits = json.loads(pathlib.Path(args.clip_limits).read_text())
+        tap = fake_quant_tap(limits)
     if args.clip_percentile:
         assert args.calibrate, "clip limits are measured on the calibration audio"
 
@@ -99,7 +110,7 @@ def main() -> None:
                 pass
 
         limits = clip_limits(run, args.clip_percentile)
-        tap, suffix = clipping_tap(limits), f"_clip{args.clip_percentile:g}"
+        tap, suffix = fake_quant_tap(limits), f"_clip{args.clip_percentile:g}"
         widest = sorted(limits.items(), key=lambda item: -item[1])[:5]
         print("widest clip limits: " + ", ".join(f"{name} {value:.1f}" for name, value in widest))
 
@@ -111,7 +122,7 @@ def main() -> None:
     model = convert(concrete, signature, representative)
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    path = OUT_DIR / f"spectral_{args.config}_chunk{args.chunk_frames}{suffix}.tflite"
+    path = OUT_DIR / f"{args.name or f'spectral_{args.config}_chunk{args.chunk_frames}{suffix}'}.tflite"
     path.write_bytes(model)
     if limits:
         path.with_suffix(".clip.json").write_text(json.dumps(limits, indent=2) + "\n")

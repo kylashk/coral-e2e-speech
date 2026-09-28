@@ -19,6 +19,12 @@ Phase error against the target is still logged, as a diagnostic. It cannot
 distinguish coherent phase that differs from the original from incoherent
 phase, so it is not a selector and will not approach zero on a corpus.
 
+--quantise trains through the rounding the INT8 export does
+(`coral_speech.quantize`): every convolution's weights rounded per output
+channel, and every residual-stream tap rounded to 8 bits over the limits in a
+.clip.json. --init-from starts that from a trained checkpoint's generator and
+discriminator, with fresh optimisers and the step count at zero.
+
 Needs a GPU: TensorFlow has no CPU gradient for dilated convolutions.
 """
 
@@ -39,6 +45,7 @@ from coral_speech import discriminator
 from coral_speech.data import AudioStore
 from coral_speech.encoder import to_variables, trainable
 from coral_speech.frontend import HOP_SAMPLES, N_FFT, SAMPLE_RATE, WINDOW_SAMPLES, corpus_prior
+from coral_speech.quantize import fake_quant_tap, quantised_weights
 from coral_speech.spectral import ALL, BINS, forward, init_weights, inverse_transform
 from coral_speech.vocoder_training import (
     discriminator_loss,
@@ -85,6 +92,8 @@ def main() -> None:
     parser.add_argument("--adv-weight", type=float, default=2.5)
     parser.add_argument("--fm-weight", type=float, default=2.0)
     parser.add_argument("--d-lr", type=float, default=1e-4, help="discriminator learning rate")
+    parser.add_argument("--init-from", help="a trained checkpoint to fine-tune, e.g. for --quantise")
+    parser.add_argument("--quantise", help="a .clip.json: train through INT8 rounding at those limits")
     args = parser.parse_args()
 
     config = ALL[args.config]
@@ -115,6 +124,17 @@ def main() -> None:
     if args.resume and manager.latest_checkpoint:
         checkpoint.restore(manager.latest_checkpoint).expect_partial()
         print(f"resumed from {manager.latest_checkpoint} at step {int(step_counter)}", flush=True)
+    elif args.init_from:
+        # The optimisers and step are left out, so the schedule restarts and
+        # Adam's moments from the float run do not steer the fine-tune.
+        tf.train.Checkpoint(weights=variables, discriminator=d_variables).restore(
+            args.init_from).expect_partial().assert_existing_objects_matched()
+        print(f"fine-tuning from {args.init_from}", flush=True)
+
+    rounded, tap = (lambda w: w), None
+    if args.quantise:
+        rounded, tap = quantised_weights, fake_quant_tap(json.loads(pathlib.Path(args.quantise).read_text()))
+        print(f"training through INT8 rounding at the limits in {args.quantise}", flush=True)
 
     train = CropSampler(AudioStore(args.subset), context + args.segment_frames, seed=0)
     dev = CropSampler(AudioStore(args.dev_subset), context + args.segment_frames, seed=1234)
@@ -125,7 +145,7 @@ def main() -> None:
     def reconstruct(audio):
         """Audio through the model and back, with the frames that are scored."""
         mels = (log_mel_tf(audio) - prior[0]) / prior[1]
-        packed, _ = forward(config, weights, mels[:, None])
+        packed, _ = forward(config, rounded(weights), mels[:, None], tap=tap)
         generated = inverse_transform(packed)[:, 0, :, 0]
         # Frames inside the receptive field are generated from zero state, which
         # the Pi never does mid-utterance, so they are not scored.
