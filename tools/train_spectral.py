@@ -23,7 +23,11 @@ phase, so it is not a selector and will not approach zero on a corpus.
 (`coral_speech.quantize`): every convolution's weights rounded per output
 channel, and every residual-stream tap rounded to 8 bits over the limits in a
 .clip.json. --init-from continues a trained checkpoint's generator,
-discriminator and both optimisers, with the step count at zero.
+discriminator and both optimisers, with the step count at zero. --distil
+then trains the rounded model to reproduce that checkpoint's float audio
+instead of the recordings, with no discriminator: fine-tuning through rounding
+with the GAN losses on the new corpus moved the float model 0.09 mel in 2,500
+steps, faster than it closed the rounding gap.
 
 Needs a GPU: TensorFlow has no CPU gradient for dilated convolutions.
 """
@@ -94,6 +98,8 @@ def main() -> None:
     parser.add_argument("--d-lr", type=float, default=1e-4, help="discriminator learning rate")
     parser.add_argument("--init-from", help="a trained checkpoint to fine-tune, e.g. for --quantise")
     parser.add_argument("--quantise", help="a .clip.json: train through INT8 rounding at those limits")
+    parser.add_argument("--distil", action="store_true",
+                        help="with --quantise, match the --init-from model's float audio, not the recordings")
     args = parser.parse_args()
 
     config = ALL[args.config]
@@ -137,6 +143,14 @@ def main() -> None:
     if args.quantise:
         rounded, tap = quantised_weights, fake_quant_tap(json.loads(pathlib.Path(args.quantise).read_text()))
         print(f"training through INT8 rounding at the limits in {args.quantise}", flush=True)
+    if args.distil:
+        assert args.init_from and args.quantise, "--distil teaches the rounded model the --init-from model"
+        # Loaded from the checkpoint, not copied from the student, which after a
+        # restart holds the fine-tuned weights.
+        teacher = to_variables(init_weights(config))
+        tf.train.Checkpoint(weights=trainable(teacher)).restore(
+            args.init_from).expect_partial().assert_existing_objects_matched()
+        print(f"target: the float audio of {args.init_from}", flush=True)
 
     train = CropSampler(AudioStore(args.subset), context + args.segment_frames, seed=0)
     dev = CropSampler(AudioStore(args.dev_subset), context + args.segment_frames, seed=1234)
@@ -144,16 +158,19 @@ def main() -> None:
     print(f"{args.config}: {sum(int(np.prod(v.shape)) for v in variables) / 1e6:.2f}M params, "
           f"{context} frames of context, {len(train.rows):,} training utterances", flush=True)
 
-    def reconstruct(audio):
-        """Audio through the model and back, with the frames that are scored."""
+    def render(audio, model_weights, model_tap):
+        """Audio through a model and back, with the frames that are scored."""
         mels = (log_mel_tf(audio) - prior[0]) / prior[1]
-        packed, _ = forward(config, rounded(weights), mels[:, None], tap=tap)
+        packed, _ = forward(config, model_weights, mels[:, None], tap=model_tap)
         generated = inverse_transform(packed)[:, 0, :, 0]
         # Frames inside the receptive field are generated from zero state, which
         # the Pi never does mid-utterance, so they are not scored.
         start = context * HOP_SAMPLES
         span = tf.minimum(tf.shape(generated)[1], tf.shape(audio)[1])
         return packed, generated[:, start:span], audio[:, start:span]
+
+    def reconstruct(audio):
+        return render(audio, rounded(weights), tap)
 
     def phase_error(audio, packed):
         """Diagnostic only. Coherent phase that differs from the original scores badly here."""
@@ -164,6 +181,17 @@ def main() -> None:
         magnitude = tf.abs(target)
         angle = tf.abs(tf.math.angle(target * tf.math.conj(predicted) + 1e-12))
         return tf.reduce_sum(angle * magnitude) / (tf.reduce_sum(magnitude) + 1e-12)
+
+    @tf.function(input_signature=[tf.TensorSpec([args.batch_size, train.samples], tf.float32)])
+    def distil_step(audio):
+        _, reference, _ = render(audio, teacher, None)
+        with tf.GradientTape() as tape:
+            packed, generated, _ = reconstruct(audio)
+            loss = multi_resolution_stft_loss(reference, generated)
+        gradients, norm = tf.clip_by_global_norm(tape.gradient(loss, variables), 10.0)
+        optimiser.apply_gradients(zip(gradients, variables))
+        zero = tf.constant(0.0)
+        return loss, loss, zero, zero, zero, phase_error(audio, packed), norm
 
     @tf.function(input_signature=[tf.TensorSpec([args.batch_size, train.samples], tf.float32)])
     def step(audio):
@@ -202,7 +230,7 @@ def main() -> None:
         optimiser.learning_rate.assign(
             learning_rate(current, args.lr, args.warmup, args.steps, args.final_lr_fraction)
         )
-        loss, waveform, adversarial, matching, d_loss, phase, norm = step(
+        loss, waveform, adversarial, matching, d_loss, phase, norm = (distil_step if args.distil else step)(
             tf.constant(train.batch(args.batch_size))
         )
         assert np.isfinite(float(loss)), f"loss went non-finite at step {current}"
