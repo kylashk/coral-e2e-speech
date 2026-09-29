@@ -93,6 +93,11 @@ About 0.10 mel between clipped float (0.559) and INT8 (0.659), which is
 quantisation itself rather than range. Quantisation-aware training addresses
 that, and needs a GPU.
 
+Later: most of it was range after all. The clips never reached the pointwise
+convolutions' INT8 ranges; FakeQuant taps fix that and bring INT8 to 0.617, and
+quantisation-aware training did not beat that on the ASR round trip
+(`results/m3_spectral_qat.md`).
+
 ## Audio sets
 
 Synthesised with Inflect-Micro-v2 in its ONNX form (seed 7, variation 0.667,
